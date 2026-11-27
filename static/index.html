@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Ozean der Musik</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="c"></canvas>
+<canvas id="fx"></canvas>
+
+<header id="topbar">
+  <button id="back" aria-label="Zurück">←</button>
+  <nav id="crumbs"></nav>
+  <button id="search-btn" aria-label="Suchen">⌕</button>
+</header>
+<div id="searchbox">
+  <input id="search" type="search" placeholder="Genre suchen …" autocomplete="off" spellcheck="false">
+  <ul id="results"></ul>
+</div>
+
+<aside id="axis">
+  <span class="top">elektrisch</span>
+  <span class="bottom">akustisch</span>
+</aside>
+
+<div id="hint"></div>
+
+<div id="chips"></div>
+
+<section id="card">
+  <button id="card-play" aria-label="Abspielen"></button>
+  <div id="card-text">
+    <div id="card-name"></div>
+    <div id="card-example"></div>
+  </div>
+  <button id="card-dive">Abtauchen</button>
+  <button id="card-close" aria-label="Schliessen">×</button>
+  <div id="card-bar"><div id="card-prog"></div></div>
+</section>
+
+<div id="loading">Der Ozean füllt sich …</div>
+<audio id="audio" preload="none"></audio>
+<script src="app.js"></script>
+</body>
+</html>
