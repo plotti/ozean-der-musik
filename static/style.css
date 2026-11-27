@@ -70,6 +70,11 @@ button { font: inherit; color: var(--fg); cursor: pointer; user-select: none; -w
 #hint.lifted { bottom: calc(96px + env(safe-area-inset-bottom)); }
 body.card-open #hint, body.chips-open #hint { opacity: 0; }
 
+#credit { position: fixed; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 13px; text-decoration: none; padding: 8px 12px; border-radius: 14px; background: rgba(3,14,30,0.6); z-index: 5; opacity: 0; pointer-events: none; transition: opacity .4s; }
+#credit.show { opacity: 1; pointer-events: auto; }
+#credit:hover { color: var(--fg); }
+@media (max-width: 760px) { #credit { right: 8px; bottom: calc(52px + env(safe-area-inset-bottom)); } }
+
 /* Nachbar-Chips (Künstler-Ebene) */
 #chips {
   position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center;

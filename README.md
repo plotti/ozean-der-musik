@@ -1,7 +1,13 @@
 # Ozean der Musik – Every Noise at Once als Tauchfahrt
 
-Interaktiver Nachbau der Genre-Karte von [Every Noise at Once](https://everynoise.com)
-(Archiv-Stand 19. Nov 2023, 6291 Genres) als klickbares Universum statt als Scroll-Seite.
+Eine andere Oberfläche für die Genre-Karte von **[Every Noise at Once](https://everynoise.com)**.
+
+**Credit:** Die Karte, die Daten, die Genre-Taxonomie und die Idee stammen von
+[Glenn McDonald](https://furia.com), der Every Noise at Once über Jahre bei Spotify gebaut und gepflegt hat
+(Stand der Daten: 19. November 2023, 6291 Genres). Die Hauptkarte kommt aus dem Archiv
+[quint-t/Every-Noise-at-Once](https://quint-t.github.io/Every-Noise-at-Once/), die Künstler-Unterkarten von
+[everynoise.com](https://everynoise.com). Dieses Projekt ist nur ein Nachbau der Bedienung als antippbare
+Tauchfahrt, mit der eigenen Musiksammlung als Overlay.
 
 Live: https://ozean-der-musik.fly.dev/ · Code: https://github.com/plotti/ozean-der-musik
 

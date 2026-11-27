@@ -536,6 +536,7 @@ function afterModeChange() {
   ocean.target = DEPTH[state.mode]; ocean.stream = 0;
   updateCrumbs(); updateChips(); updateHash(); updateHint();
   $('axis').classList.toggle('show', state.mode === 'grid');
+  $('credit').classList.toggle('show', state.mode === 'grid');
   $('back').disabled = !state.stack.length;
   if (state.mode === 'artists') $('card').classList.add('no-dive');
   if (state.mode === 'grid') clearSelection();
