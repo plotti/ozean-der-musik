@@ -286,7 +286,7 @@ function render(now) {
   if (tr) { renderTransition(tr, now); return; }
   lastMarkers = [];
   if (state.mode === 'grid') drawGrid(1);
-  else if (state.mode === 'map') { lastVis = drawItems(MAP.items, state.cam, 1, { tapDim: true }); drawMarkers(state.cam, 1, true); }
+  else if (state.mode === 'map') { lastVis = drawItems(MAP.items, state.cam, 1, { tapDim: true }); drawMarkers(state.cam, 1, true); updateOrientation(); }
   else if (state.mode === 'artists' && state.scene) {
     drawSceneBackdrop(state.scene, state.cam, 1);
     lastVis = drawItems(state.scene.items, state.cam, 1, { tapDim: true });
@@ -544,12 +544,30 @@ const DEPTH = { grid: 0, map: 1, artists: 2 };
 function afterModeChange() {
   ocean.target = DEPTH[state.mode]; ocean.stream = 0;
   updateCrumbs(); updateChips(); updateHash(); updateHint();
-  $('axis').classList.toggle('show', state.mode === 'grid');
+  $('axis').classList.add('show');
+  updateOrientation(true);
   $('credit').classList.toggle('show', state.mode === 'grid');
   $('back').disabled = !state.stack.length;
   if (state.mode === 'artists') $('card').classList.add('no-dive');
   if (state.mode === 'grid') clearSelection();
   state.dirty = true;
+}
+let orientBand = -1;
+function updateOrientation(force = false) {
+  const el = $('orient');
+  if (state.mode === 'grid') { el.classList.remove('show'); orientBand = -1; return; }
+  if (state.mode === 'artists') {
+    if (force || orientBand !== -2) { el.querySelector('.l').textContent = 'dicht · atmosphärisch'; el.querySelector('.c').textContent = state.scene.genre.n; el.querySelector('.r').textContent = 'spitz · tanzbar'; orientBand = -2; }
+    el.classList.add('show'); return;
+  }
+  const band = bandOfCam(state.cam);
+  if (force || band !== orientBand) {
+    orientBand = band;
+    const th = bands[band].thirds;
+    el.querySelector('.l').textContent = th[0] ? th[0].n : ''; el.querySelector('.c').textContent = th[1] ? th[1].n : ''; el.querySelector('.r').textContent = th[2] ? th[2].n : '';
+    el.querySelector('.l').style.color = th[0] ? th[0].col : ''; el.querySelector('.c').style.color = th[1] ? th[1].col : ''; el.querySelector('.r').style.color = th[2] ? th[2].col : '';
+  }
+  el.classList.add('show');
 }
 function updateHint() {
   const h = $('hint');
