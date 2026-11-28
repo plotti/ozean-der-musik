@@ -53,13 +53,16 @@ _profile = {"id": None, "name": None}
 
 
 def resolve_profile():
-    """Zielprofil: (user_id, name). Ohne DEEZER_PROFILE das Profil der Sitzung."""
+    """Zielprofil: (user_id, name). Ohne DEEZER_PROFILE das Profil der Sitzung.
+    Sobald das Profil bekannt ist, läuft die Sitzung über das Cookie account_id als dieses Profil."""
+    if _profile["id"]:
+        return _profile["id"], _profile["name"]
     u = gw_login()
     if not DEEZER_PROFILE:
         return u.get("USER_ID"), u.get("BLOG_NAME")
-    if _profile["id"]:
-        return _profile["id"], _profile["name"]
-    if (u.get("BLOG_NAME") or "").lower() == DEEZER_PROFILE.lower():
+    if DEEZER_PROFILE.isdigit():
+        _profile.update(id=DEEZER_PROFILE, name=None)
+    elif (u.get("BLOG_NAME") or "").lower() == DEEZER_PROFILE.lower():
         _profile.update(id=u["USER_ID"], name=u["BLOG_NAME"])
     else:
         kids = gw_call("deezer.getChildAccounts")
@@ -69,6 +72,9 @@ def resolve_profile():
                 break
     if not _profile["id"]:
         raise RuntimeError("Profil '%s' nicht gefunden" % DEEZER_PROFILE)
+    u = gw_login()                      # neu anmelden, jetzt mit account_id → Sitzung als Zielprofil
+    if str(u.get("USER_ID")) == str(_profile["id"]):
+        _profile["name"] = u.get("BLOG_NAME")
     return _profile["id"], _profile["name"]
 
 
@@ -104,6 +110,8 @@ def gw_call(method, payload=None, token=None):
         token = _gw["token"]
     url = "https://www.deezer.com/ajax/gw-light.php?method=%s&input=3&api_version=1.0&api_token=%s" % (method, token)
     cookie = "arl=%s" % DEEZER_ARL + ("; " + DEEZER_COOKIES.strip("; ") if DEEZER_COOKIES else "") + ("; sid=%s" % _gw["sid"] if _gw["sid"] and not _fixed_sid else "")
+    if _profile["id"]:
+        cookie += "; account_id=%s" % _profile["id"]      # Deezer-Family: aktives Profil der Sitzung
     req = urllib.request.Request(url, data=json.dumps(payload or {}).encode(), method="POST", headers={
         "User-Agent": "Mozilla/5.0", "Content-Type": "application/json", "Cookie": cookie, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
@@ -305,9 +313,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(302); self.send_header("Location", "/?deezer=" + urllib.parse.quote(DEEZER_KEY)); self.end_headers(); return
         if path == "/api/deezer/me" and DEEZER_ARL:
             try:
+                pid, pname = resolve_profile()
                 u = gw_login()
                 ok = bool(u and u.get("USER_ID"))
-                pid, pname = resolve_profile() if ok else (None, None)
             except Exception as e:  # noqa: BLE001
                 return self.send_json(200, json.dumps({"logged_in": False, "error": str(e)}).encode(), cache=False)
             return self.send_json(200, json.dumps({
@@ -318,10 +326,10 @@ class Handler(SimpleHTTPRequestHandler):
             import time
             if _loved_cache["data"] is None or time.time() - _loved_cache["t"] > 120 or "refresh" in q:
                 try:
+                    tid, _ = resolve_profile()
                     u = gw_login()
                     if not u.get("USER_ID"):
                         return self.send_json(401, b'{"error":"arl-Cookie ungueltig"}', cache=False)
-                    tid, _ = resolve_profile()
                     if str(tid) != str(u.get("USER_ID")):
                         tracks = public_loved(tid)          # anderes Familienprofil: öffentlich lesen
                         for t in tracks:
@@ -357,7 +365,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not tid.isdigit():
                 return self.send_json(400, b'{"error":"track_id"}', cache=False)
             try:
-                u = gw_login(); pid, pname = resolve_profile()
+                pid, pname = resolve_profile(); u = gw_login()
             except Exception as e:  # noqa: BLE001
                 return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
             if str(pid) != str(u.get("USER_ID")):
