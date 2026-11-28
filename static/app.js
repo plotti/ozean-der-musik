@@ -35,7 +35,7 @@ const state = {
   dirty: true,
 };
 const fav = { loaded: false, list: [], byName: new Map(), byGenre: new Map() };
-const dz = { key: '', open: false, loggedIn: false, tracks: [], byName: new Map() };   // Deezer-Modus (Feature-Flag)
+const dz = { key: '', open: false, loggedIn: false, tracks: [], byName: new Map(), sort: 'new' };   // sort: new | artist   // Deezer-Modus (Feature-Flag)
 const cache = new Map();
 
 // ---- Hilfsfunktionen ----
@@ -902,7 +902,7 @@ async function dzInit() {
   dz.loggedIn = !!me.logged_in;
   $('hearts-status').textContent = dz.loggedIn ? 'verbunden als ' + (me.name || '') : (me.error ? String(me.error) : 'nicht verbunden');
   $('hearts-login').hidden = dz.loggedIn || /arl/i.test(me.error || '');
-  if (dz.loggedIn) dzLoadLoved();
+  if (dz.loggedIn) { dzLoadLoved(); dzTogglePanel(true); }
 }
 async function dzLoadLoved(refresh = false) {
   $('hearts-status').textContent = 'lade Herzen …';
@@ -938,7 +938,8 @@ function dzRenderList() {
   const ul = $('hearts-list'); ul.innerHTML = '';
   const q = $('hearts-filter').value.trim().toLowerCase();
   const frag = document.createDocumentFragment();
-  for (const t of dz.tracks) {
+  const list = dz.sort === 'artist' ? [...dz.tracks].sort((a, b) => a.a.localeCompare(b.a, 'de') || a.t.localeCompare(b.t, 'de')) : dz.tracks;
+  for (const t of list) {
     if (q && !(t.t.toLowerCase().includes(q) || t.a.toLowerCase().includes(q))) continue;
     const li = document.createElement('li');
     const g = t.s && genres.bySlug.get(t.s);
@@ -1005,6 +1006,7 @@ async function dzLoveCurrent() {
 $('hearts-btn').onclick = () => dzTogglePanel();
 $('hearts-login').onclick = () => { location.href = '/deezer/login?key=' + encodeURIComponent(dz.key); };
 $('hearts-filter').addEventListener('input', dzRenderList);
+$('hearts-sort').onclick = () => { dz.sort = dz.sort === 'new' ? 'artist' : 'new'; $('hearts-sort').textContent = dz.sort === 'new' ? 'neueste' : 'A–Z'; dzRenderList(); };
 $('card-heart').onclick = dzLoveCurrent;
 
 // ---- Hauptschleife ----
