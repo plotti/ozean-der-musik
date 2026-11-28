@@ -10,7 +10,7 @@ const TAP_FONT = 15;                   // ab dieser Schriftgrösse (px) ist ein 
 const TAP_RADIUS = 36;                 // Toleranz um ein Wort herum (px)
 const N_BANDS = 12;
 const INDEX_W = 200;                   // Breite der Genre-Leiste rechts
-const K_JUMP = 1.8;                    // Zoom beim Sprung zu einem Genre (Leiste, Suche, Herzen): Nachbarschaft gut lesbar
+const K_JUMP = 1.4;                    // Zoom beim Sprung zu einem Genre (Leiste, Suche, Herzen): Nachbarschaft gut lesbar
 const MAIN_GENRES = ['techno', 'house', 'drum and bass', 'trance', 'edm', 'reggaeton', 'schlager', 'dance pop', 'pop', 'k-pop', 'trap', 'rap', 'r&b',
   'latin pop', 'hip hop', 'reggae', 'punk', 'metal', 'german hip hop', 'indie rock', 'hard rock', 'rock', 'country', 'classic rock', 'kindermusik',
   'singer-songwriter', 'folk', 'hoerspiel', 'soul', 'blues', 'jazz', 'classical'];
