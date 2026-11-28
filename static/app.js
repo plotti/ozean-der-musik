@@ -35,7 +35,7 @@ const state = {
   dirty: true,
 };
 const fav = { loaded: false, list: [], byName: new Map(), byGenre: new Map() };
-const dz = { key: '', open: false, loggedIn: false, tracks: [], byName: new Map(), sort: 'new' };   // sort: new | artist   // Deezer-Modus (Feature-Flag)
+const dz = { key: '', open: false, loggedIn: false, canWrite: false, tracks: [], byName: new Map(), sort: 'new' };   // sort: new | artist   // Deezer-Modus (Feature-Flag)
 const cache = new Map();
 
 // ---- Hilfsfunktionen ----
@@ -899,8 +899,10 @@ async function dzInit() {
   const me = await dzFetch('/api/deezer/me').catch(() => null);
   if (!me || me.error === 'deezer mode off' || me.error === 'bad key') { console.warn('Deezer-Modus nicht aktiv', me); return; }
   $('hearts-btn').hidden = false; $('hearts').hidden = false;
-  dz.loggedIn = !!me.logged_in;
-  $('hearts-status').textContent = dz.loggedIn ? 'verbunden als ' + (me.name || '') : (me.error ? String(me.error) : 'nicht verbunden');
+  dz.loggedIn = !!me.logged_in; dz.canWrite = me.can_write !== false; dz.profile = me.profile || me.name;
+  $('hearts-status').textContent = dz.loggedIn
+    ? (me.profile && me.profile !== me.name ? `Profil ${me.profile} · angemeldet als ${me.name}` : 'verbunden als ' + (me.name || ''))
+    : (me.error ? String(me.error) : 'nicht verbunden');
   $('hearts-login').hidden = dz.loggedIn || /arl/i.test(me.error || '');
   if (dz.loggedIn) { dzLoadLoved(); dzTogglePanel(true); }
 }
@@ -912,7 +914,7 @@ async function dzLoadLoved(refresh = false) {
   dz.byName = new Map();
   for (const t of dz.tracks) { if (!dz.byName.has(t.a)) dz.byName.set(t.a, []); dz.byName.get(t.a).push(t); }
   const located = dz.tracks.filter(t => t.s).length;
-  $('hearts-status').textContent = `${dz.tracks.length} Lieder, ${located} auf der Karte`;
+  $('hearts-status').textContent = `${dz.profile ? dz.profile + ': ' : ''}${dz.tracks.length} Lieder, ${located} auf der Karte` + (dz.canWrite ? '' : ' · Herzen setzen: Cookie vom Profil ' + dz.profile + ' nötig');
   dzMergeIntoFavorites();
   dzRenderList();
 }
@@ -977,7 +979,7 @@ function dzTogglePanel(open) {
 function parseExample(e) { const m = (e || '').match(/^(.*?)\s+"(.*)"\s*$/); return m ? { a: m[1], t: m[2] } : null; }
 function updateHeartButton() {
   const b = $('card-heart');
-  if (!dz.key || !dz.loggedIn || !state.selected) { b.hidden = true; return; }
+  if (!dz.key || !dz.loggedIn || !dz.canWrite || !state.selected) { b.hidden = true; return; }
   const item = state.selected.item;
   if (item.fav || !parseExample(item.e)) { b.hidden = true; return; }
   b.hidden = false; b.className = ''; b.textContent = '♥'; b.title = 'Diesen Song zu deinen Deezer-Herzen';

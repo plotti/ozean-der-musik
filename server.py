@@ -37,6 +37,48 @@ DEEZER_ARL = os.environ.get("DEEZER_ARL", "").strip()
 if not DEEZER_ARL and os.path.exists(DEEZER_ARL_FILE):
     DEEZER_ARL = "".join(open(DEEZER_ARL_FILE).read().split())     # Zeilenumbrüche/Leerzeichen aus dem Einfügen entfernen
 _gw = {"token": "", "sid": "", "user": None, "t": 0}
+# Deezer-Family: Herzen eines bestimmten Profils (Name wie in Deezer). Lesen geht öffentlich über api.deezer.com,
+# Herzen setzen nur, wenn das arl-Cookie von genau diesem Profil stammt.
+DEEZER_PROFILE_FILE = os.path.join(DATA, "deezer_profile.txt")
+DEEZER_PROFILE = os.environ.get("DEEZER_PROFILE", "").strip()
+if not DEEZER_PROFILE and os.path.exists(DEEZER_PROFILE_FILE):
+    DEEZER_PROFILE = open(DEEZER_PROFILE_FILE).read().strip()
+_profile = {"id": None, "name": None}
+
+
+def resolve_profile():
+    """Zielprofil: (user_id, name). Ohne DEEZER_PROFILE das Profil der Sitzung."""
+    u = gw_login()
+    if not DEEZER_PROFILE:
+        return u.get("USER_ID"), u.get("BLOG_NAME")
+    if _profile["id"]:
+        return _profile["id"], _profile["name"]
+    if (u.get("BLOG_NAME") or "").lower() == DEEZER_PROFILE.lower():
+        _profile.update(id=u["USER_ID"], name=u["BLOG_NAME"])
+    else:
+        kids = gw_call("deezer.getChildAccounts")
+        for c in (kids if isinstance(kids, list) else (kids or {}).get("data", [])):
+            if (c.get("BLOG_NAME") or "").lower() == DEEZER_PROFILE.lower():
+                _profile.update(id=c["USER_ID"], name=c["BLOG_NAME"])
+                break
+    if not _profile["id"]:
+        raise RuntimeError("Profil '%s' nicht gefunden" % DEEZER_PROFILE)
+    return _profile["id"], _profile["name"]
+
+
+def public_loved(user_id):
+    """Herzen eines Profils über die öffentliche API (funktioniert, wenn das Profil öffentlich ist)."""
+    tracks, url = [], "https://api.deezer.com/user/%s/tracks?limit=500" % user_id
+    while url:
+        d = json.loads(enao.fetch(url))
+        if "error" in d:
+            raise RuntimeError("api: %s" % d["error"])
+        for t in d.get("data", []):
+            tracks.append({"id": t["id"], "t": t["title"], "a": t["artist"]["name"], "al": (t.get("album") or {}).get("title", ""),
+                           "ts": t.get("time_add", 0)})
+        url = d.get("next")
+    tracks.sort(key=lambda t: -int(t["ts"] or 0))
+    return tracks
 ARTIST_INDEX_JSON = os.path.join(DATA, "artist_index.json")
 _artist_index = None
 _loved_cache = {"t": 0, "data": None}
@@ -258,11 +300,14 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/deezer/me" and DEEZER_ARL:
             try:
                 u = gw_login()
+                ok = bool(u and u.get("USER_ID"))
+                pid, pname = resolve_profile() if ok else (None, None)
             except Exception as e:  # noqa: BLE001
                 return self.send_json(200, json.dumps({"logged_in": False, "error": str(e)}).encode(), cache=False)
-            ok = bool(u and u.get("USER_ID"))
-            return self.send_json(200, json.dumps({"logged_in": ok, "name": u.get("BLOG_NAME") if ok else None, "id": u.get("USER_ID") if ok else None,
-                                                   "error": None if ok else "arl-Cookie ungültig oder abgelaufen"}).encode(), cache=False)
+            return self.send_json(200, json.dumps({
+                "logged_in": ok, "name": u.get("BLOG_NAME") if ok else None, "id": u.get("USER_ID") if ok else None,
+                "profile": pname, "profile_id": pid, "can_write": bool(ok and str(pid) == str(u.get("USER_ID"))),
+                "error": None if ok else "arl-Cookie ungültig oder abgelaufen"}).encode(), cache=False)
         if path == "/api/deezer/loved" and DEEZER_ARL:
             import time
             if _loved_cache["data"] is None or time.time() - _loved_cache["t"] > 120 or "refresh" in q:
@@ -270,6 +315,14 @@ class Handler(SimpleHTTPRequestHandler):
                     u = gw_login()
                     if not u.get("USER_ID"):
                         return self.send_json(401, b'{"error":"arl-Cookie ungueltig"}', cache=False)
+                    tid, _ = resolve_profile()
+                    if str(tid) != str(u.get("USER_ID")):
+                        tracks = public_loved(tid)          # anderes Familienprofil: öffentlich lesen
+                        for t in tracks:
+                            loc = locate_artist(t["a"])
+                            t["s"] = loc[0] if loc else None
+                        _loved_cache.update(t=time.time(), data=tracks)
+                        return self.send_json(200, json.dumps({"tracks": tracks}).encode(), cache=False)
                     # Die Herzen sind intern die Playlist LOVEDTRACKS_ID; seitenweise holen (älteste zuerst)
                     pid = u.get("LOVEDTRACKS_ID")
                     items, start = [], 0
@@ -297,6 +350,13 @@ class Handler(SimpleHTTPRequestHandler):
             tid = q.get("track_id", "")
             if not tid.isdigit():
                 return self.send_json(400, b'{"error":"track_id"}', cache=False)
+            try:
+                u = gw_login(); pid, pname = resolve_profile()
+            except Exception as e:  # noqa: BLE001
+                return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+            if str(pid) != str(u.get("USER_ID")):
+                return self.send_json(409, json.dumps({"error": "Cookie gehört zu '%s', Herzen gehen an '%s': in Deezer zum Profil %s wechseln und arl neu kopieren"
+                                                       % (u.get("BLOG_NAME"), pname, pname)}).encode(), cache=False)
             try:
                 res = gw_call("favorite_song.add", {"SNG_ID": tid})
             except Exception as e:  # noqa: BLE001
