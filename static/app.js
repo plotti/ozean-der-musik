@@ -570,12 +570,15 @@ function updateOpenLink() {
   // Beispielsong eines Genres/Künstlers: Titel bei Deezer suchen und verlinken (nur im Deezer-Modus)
   const ex = dz.key && item && parseExample(item.e);
   if (!ex) return;
-  const q = `artist:"${ex.a}" track:"${ex.t.replace(/\s*[-(].*$/, '')}"`;
-  dzFetch('/api/deezer/search?q=' + encodeURIComponent(q)).then(r => {
-    if (!state.selected || state.selected.item !== item) return;
-    const hit = r && r.results && r.results[0];
-    if (hit) { a.href = 'https://www.deezer.com/track/' + hit.id; a.hidden = false; }
-  }).catch(() => {});
+  const tries = [`artist:"${ex.a}" track:"${ex.t.replace(/\s*[-(].*$/, '')}"`, `${ex.a} ${ex.t.replace(/\s*[-(].*$/, '')}`];
+  (async () => {
+    for (const q of tries) {
+      const r = await dzFetch('/api/deezer/search?q=' + encodeURIComponent(q)).catch(() => null);
+      if (!state.selected || state.selected.item !== item) return;
+      const hit = r && r.results && r.results[0];
+      if (hit) { a.href = 'https://www.deezer.com/track/' + hit.id; a.hidden = false; return; }
+    }
+  })();
 }
 function updateCardText() {
   updateOpenLink();
