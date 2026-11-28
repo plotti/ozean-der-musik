@@ -37,6 +37,12 @@ DEEZER_ARL = os.environ.get("DEEZER_ARL", "").strip()
 if not DEEZER_ARL and os.path.exists(DEEZER_ARL_FILE):
     DEEZER_ARL = "".join(open(DEEZER_ARL_FILE).read().split())     # Zeilenumbrüche/Leerzeichen aus dem Einfügen entfernen
 _gw = {"token": "", "sid": "", "user": None, "t": 0}
+# Weitere Cookies der Deezer-Sitzung (z. B. "sid=…" für das aktive Familienprofil), Format wie im Cookie-Header
+DEEZER_COOKIES_FILE = os.path.join(DATA, "deezer_cookies.txt")
+DEEZER_COOKIES = os.environ.get("DEEZER_COOKIES", "").strip()
+if not DEEZER_COOKIES and os.path.exists(DEEZER_COOKIES_FILE):
+    DEEZER_COOKIES = " ".join(open(DEEZER_COOKIES_FILE).read().split())
+_fixed_sid = "sid=" in DEEZER_COOKIES
 # Deezer-Family: Herzen eines bestimmten Profils (Name wie in Deezer). Lesen geht öffentlich über api.deezer.com,
 # Herzen setzen nur, wenn das arl-Cookie von genau diesem Profil stammt.
 DEEZER_PROFILE_FILE = os.path.join(DATA, "deezer_profile.txt")
@@ -97,7 +103,7 @@ def gw_call(method, payload=None, token=None):
             gw_login()
         token = _gw["token"]
     url = "https://www.deezer.com/ajax/gw-light.php?method=%s&input=3&api_version=1.0&api_token=%s" % (method, token)
-    cookie = "arl=%s" % DEEZER_ARL + ("; sid=%s" % _gw["sid"] if _gw["sid"] else "")
+    cookie = "arl=%s" % DEEZER_ARL + ("; " + DEEZER_COOKIES.strip("; ") if DEEZER_COOKIES else "") + ("; sid=%s" % _gw["sid"] if _gw["sid"] and not _fixed_sid else "")
     req = urllib.request.Request(url, data=json.dumps(payload or {}).encode(), method="POST", headers={
         "User-Agent": "Mozilla/5.0", "Content-Type": "application/json", "Cookie": cookie, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
