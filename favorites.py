@@ -81,8 +81,8 @@ def main():
     print("Index: %d Genres, %d Artist-Namen" % (nfiles, len(idx)))
 
     by_artist = defaultdict(list)
-    for r in rows:
-        by_artist[r["Artist name"]].append({"t": r["Track name"], "id": r.get("Deezer - id") or "", "al": r.get("Album", "")})
+    for i, r in enumerate(rows):
+        by_artist[r["Artist name"]].append({"t": r["Track name"], "id": r.get("Deezer - id") or "", "al": r.get("Album", ""), "i": i})
 
     artists, unmatched = [], []
     for name, songs in by_artist.items():

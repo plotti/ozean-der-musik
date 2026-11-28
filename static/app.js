@@ -422,7 +422,8 @@ async function loadFavorites() {
     const r = await fetch('/api/favorites'); if (!r.ok) return;
     const data = await r.json();
     const tracks = [];
-    for (const a of data.artists) for (const sng of a.songs) tracks.push({ t: sng.t, a: a.name, m: a.match, dz: sng.id || '', s: a.primary });
+    for (const a of data.artists) for (const sng of a.songs) tracks.push({ t: sng.t, a: a.name, m: a.match, dz: sng.id || '', s: a.primary, ts: sng.i || 0 });
+    tracks.sort((x, y) => y.ts - x.ts);     // CSV-Export ist älteste zuerst → neueste nach oben
     libApply(tracks, 'server');
   } catch (e) { console.warn('Favoriten nicht geladen', e); }
 }
@@ -951,7 +952,8 @@ function libRenderList() {
   const ul = $('hearts-list'); ul.innerHTML = '';
   const q = $('hearts-filter').value.trim().toLowerCase();
   const frag = document.createDocumentFragment();
-  const list = lib.sort === 'artist' ? [...lib.tracks].sort((a, b) => a.a.localeCompare(b.a, 'de') || a.t.localeCompare(b.t, 'de')) : lib.tracks;
+  const list = lib.sort === 'artist' ? [...lib.tracks].sort((a, b) => a.a.localeCompare(b.a, 'de') || a.t.localeCompare(b.t, 'de'))
+    : [...lib.tracks].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   for (const t of list) {
     if (q && !(t.t.toLowerCase().includes(q) || t.a.toLowerCase().includes(q))) continue;
     const li = document.createElement('li');
@@ -1003,14 +1005,17 @@ function tracksFromCSV(text) {
   const iT = find('track name', 'title', 'track', 'song', 'track title', 'name'), iA = find('artist name', 'artist', 'artist name(s)', 'artists', 'artist names');
   if (iT < 0 || iA < 0) throw new Error('Spalten für Titel und Artist nicht gefunden (Kopfzeile: ' + rows[0].join(', ').slice(0, 80) + ')');
   const iAl = findIncl('album'), iDz = findIncl('deezer'), iSp = findIncl('spotify'), iUri = findIncl('uri'), iIsrc = findIncl('isrc');
+  const iDate = find('added at', 'date added', 'added', 'date', 'time added', 'added_at');
   const out = [];
-  for (const r of rows.slice(1)) {
-    const t = (r[iT] || '').trim(), a = (r[iA] || '').trim(); if (!t || !a) continue;
+  rows.slice(1).forEach((r, idx) => {
+    const t = (r[iT] || '').trim(), a = (r[iA] || '').trim(); if (!t || !a) return;
+    let ts = idx + 1;                                        // ohne Datum: Dateireihenfolge, älteste zuerst (Deezer/TuneMyMusic)
+    if (iDate >= 0 && r[iDate]) { const d = Date.parse(r[iDate]); if (!isNaN(d)) ts = d / 1000; }
     let sp = '';
     for (const i of [iSp, iUri]) { if (i >= 0 && r[i]) { const m = r[i].match(/([A-Za-z0-9]{22})/); if (m && (r[i].includes('spotify') || i === iSp)) { sp = m[1]; break; } } }
     const dzv = iDz >= 0 ? (r[iDz] || '').replace(/\D/g, '') : '';
-    out.push({ t, a, al: iAl >= 0 ? (r[iAl] || '').trim() : '', dz: dzv, sp, isrc: iIsrc >= 0 ? (r[iIsrc] || '').trim() : '' });
-  }
+    out.push({ t, a, al: iAl >= 0 ? (r[iAl] || '').trim() : '', dz: dzv, sp, isrc: iIsrc >= 0 ? (r[iIsrc] || '').trim() : '', ts });
+  });
   if (!out.length) throw new Error('Keine Lieder in der Datei gefunden');
   return out;
 }
