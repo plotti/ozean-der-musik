@@ -57,7 +57,9 @@ Im Panel „Lieblingslieder" (Herz oben rechts) lässt sich eine CSV hochladen, 
 [TuneMyMusic](https://www.tunemymusic.com/de/transfer/deezer-to-file) aus Deezer oder Spotify exportiert
 (auch Exportify-Dateien gehen). Die Datei bleibt im Browser (localStorage); an den Server gehen nur die
 Artist-Namen zur Verortung (`POST /api/locate`, braucht `data/artist_index.sqlite` aus `build_index.py`).
-Die Lieder erscheinen als rosa Punkte, die eigenen Artists leuchten im Künstler-Universum rosa, und auf der
+Artists, die Every Noise nicht kennt, werden über Deezer verortet: Die API liefert ähnliche Künstler, und der
+Artist landet dort, wo die Mehrheit seiner Nachbarn im Katalog liegt (`/api/locate_external`). Dasselbe bietet die
+Suche an, wenn ein Name nicht im Katalog ist. Die Lieder erscheinen als rosa Punkte, die eigenen Artists leuchten im Künstler-Universum rosa, und auf der
 Karte gibt es Knöpfe „Spotify ↗" und „Deezer ↗", die den Titel beim Dienst öffnen. Ohne Import zeigt die Seite
 die Beispielsammlung aus `data/favorites.json`.
 

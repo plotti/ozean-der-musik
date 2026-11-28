@@ -93,6 +93,7 @@ def public_loved(user_id):
     return tracks
 ARTIST_INDEX_DB = os.path.join(DATA, "artist_index.sqlite")
 _index_lock = threading.Lock()
+_ext_cache = {}
 _index_db = None
 _loved_cache = {"t": 0, "data": None}
 
@@ -271,6 +272,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.locate(self.query().get("names", "").split("|"))
         if path == "/api/artists":
             return self.artist_search(self.query().get("q", ""))
+        if path == "/api/locate_external":
+            return self.locate_external(self.query().get("q", ""))
         if path == "/api/deezer/search":
             return self.deezer_search(self.query().get("q", ""))
         if path.startswith("/deezer/") or path.startswith("/api/deezer/"):
@@ -298,6 +301,48 @@ class Handler(SimpleHTTPRequestHandler):
             n = str(n).strip()[:200]
             if n and n not in out:
                 out[n] = locate_artist(n)
+        return self.send_json(200, json.dumps(out).encode(), cache=False)
+
+    def locate_external(self, q):
+        """Künstler, der nicht im Katalog ist: über Deezer ähnliche Künstler holen und dort verorten, wo diese liegen."""
+        import time
+        from collections import Counter
+        q = q.strip()[:120]
+        if not q:
+            return self.send_json(400, b'{"error":"q"}', cache=False)
+        hit = _ext_cache.get(q.lower())
+        if hit and time.time() - hit[0] < 3600:
+            return self.send_json(200, json.dumps(hit[1]).encode(), cache=False)
+        try:
+            res = deezer_api("search/artist", params={"q": q, "limit": 5}).get("data", [])
+            want = favmod.norm(q)
+            artist = next((a for a in res if favmod.norm(a["name"]) == want), res[0] if res else None)
+            if not artist:
+                out = {"found": False}
+            else:
+                related = deezer_api("artist/%s/related" % artist["id"], params={"limit": 50}).get("data", [])
+                votes, via = Counter(), []
+                for i, r in enumerate(related):
+                    loc = locate_artist(r["name"])
+                    if loc:
+                        votes[loc[0]] += 1.0 / (1 + i / 10.0)       # frühere Nachbarn zählen etwas mehr
+                        if len(via) < 6:
+                            via.append(r["name"])
+                own = locate_artist(artist["name"])
+                slug = own[0] if own else (votes.most_common(1)[0][0] if votes else None)
+                top = {}
+                try:
+                    tt = deezer_api("artist/%s/top" % artist["id"], params={"limit": 1}).get("data", [])
+                    if tt:
+                        top = {"id": tt[0]["id"], "title": tt[0]["title"]}
+                except Exception:  # noqa: BLE001
+                    pass
+                out = {"found": True, "name": artist["name"], "deezer_id": artist["id"], "picture": artist.get("picture_small"),
+                       "slug": slug, "in_catalog": bool(own), "via": via, "related": len(related),
+                       "matched": sum(1 for r in related if locate_artist(r["name"])), "top": top}
+        except Exception as e:  # noqa: BLE001
+            return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+        _ext_cache[q.lower()] = (time.time(), out)
         return self.send_json(200, json.dumps(out).encode(), cache=False)
 
     def artist_search(self, q):

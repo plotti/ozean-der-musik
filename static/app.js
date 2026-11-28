@@ -784,8 +784,25 @@ function doSearch(q) {
   const seq = ++searchSeq;
   fetch('/api/artists?q=' + encodeURIComponent(q)).then(r => r.json()).then(r => {
     if (seq !== searchSeq) return;
-    renderResults(genreHits, (r.results || []).map(a => ({ kind: 'artist', a })));
+    const hits = (r.results || []).map(a => ({ kind: 'artist', a }));
+    if (q.length >= 3) hits.push({ kind: 'external', q });
+    renderResults(genreHits, hits);
   }).catch(() => {});
+}
+/** Künstler ausserhalb des Katalogs: über Deezer und seine ähnlichen Künstler verorten */
+async function locateExternal(q) {
+  const res = $('results');
+  res.innerHTML = `<li class="head">Suche „${esc(q)}“ bei Deezer …</li>`; res.classList.add('open');
+  const r = await fetch('/api/locate_external?q=' + encodeURIComponent(q)).then(r => r.json()).catch(() => null);
+  if (!r || !r.found || !r.slug) { res.innerHTML = `<li class="head">${r && r.found ? 'Keine Nachbarn im Katalog für ' + esc(r.name) : 'Bei Deezer nicht gefunden'}</li>`; return; }
+  const g = genres.bySlug.get(r.slug);
+  closeSearch(); $('search').value = '';
+  const item = { n: r.name, col: '#ffffff', e: `≈ ${g.n}` + (r.via && r.via.length ? ` · ähnlich wie ${r.via.slice(0, 4).join(', ')}` : ''), p: r.top && r.top.id ? '/api/deezer/' + r.top.id + '.mp3' : '', z: 100, w: 0, h: 0, genre: g, ext: r };
+  if (r.in_catalog) { goToArtist(r.name, r.slug); return; }
+  const [vcx, vcy] = viewCenter('map');
+  const target = clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy), 'map');
+  const after = () => select(item, false);
+  if (state.mode === 'map') flyTo(target, 900, after); else transSurface(target, after);
 }
 function renderResults(genreHits, artistHits) {
   const res = $('results');
@@ -797,6 +814,7 @@ function renderResults(genreHits, artistHits) {
     if (i === genreHits.length && artistHits.length) addHead('Künstler');
     const li = document.createElement('li');
     if (it.kind === 'genre') li.innerHTML = `<span style="color:${it.g.col}">${esc(it.g.n)}</span><span class="ex">${esc(it.g.e || '')}</span>`;
+    else if (it.kind === 'external') { li.className = 'external'; li.innerHTML = `<span>„${esc(it.q)}“ über Deezer verorten</span><span class="ex">nicht im Katalog?</span>`; }
     else { const g = genres.bySlug.get(it.a.s); li.innerHTML = `<span>${esc(it.a.n)}</span><span class="ex" style="color:${g ? g.col : ''}">${esc(g ? g.n : '')}</span>`; }
     if (i === selIdx) li.classList.add('sel');
     li.onpointerdown = ev => { ev.preventDefault(); pickResult(it); };
@@ -806,7 +824,7 @@ function renderResults(genreHits, artistHits) {
 }
 function pickResult(it) {
   $('search').value = ''; closeSearch();
-  if (it.kind === 'genre') flyToGenre(it.g); else goToArtist(it.a.n, it.a.s);
+  if (it.kind === 'genre') flyToGenre(it.g); else if (it.kind === 'external') locateExternal(it.q); else goToArtist(it.a.n, it.a.s);
 }
 $('search').addEventListener('input', e => doSearch(e.target.value));
 $('search').addEventListener('keydown', e => {
@@ -1038,8 +1056,25 @@ async function importFile(file) {
     await locateTracks(tracks);
     localStorage.setItem('library', JSON.stringify({ v: 1, tracks, at: Date.now(), name: file.name }));
     libApply(tracks, 'import');
+    locateMissingViaDeezer(tracks);
   } catch (e) { st.textContent = 'Import fehlgeschlagen: ' + e.message; }
   $('import-file').value = '';
+}
+/** Artists ohne Treffer im Katalog nachträglich über Deezer-Nachbarn verorten (im Hintergrund, max. 150) */
+async function locateMissingViaDeezer(tracks) {
+  const names = [...new Set(tracks.filter(t => !t.s).map(t => t.a))].slice(0, 150);
+  if (!names.length) return;
+  let done = 0, found = 0;
+  for (const name of names) {
+    if (lib.source !== 'import' || lib.tracks !== tracks) return;        // Bibliothek inzwischen gewechselt
+    const r = await fetch('/api/locate_external?q=' + encodeURIComponent(name)).then(r => r.json()).catch(() => null);
+    done++;
+    if (r && r.found && r.slug) { found++; for (const t of tracks) if (t.a === name) { t.s = r.slug; t.m = r.in_catalog ? r.name : ''; t.ext = true; } }
+    $('hearts-status').textContent = `verorte unbekannte Artists über Deezer … ${done}/${names.length}, ${found} gefunden`;
+    if (done % 10 === 0) libApply(tracks, 'import');
+  }
+  localStorage.setItem('library', JSON.stringify({ v: 1, tracks, at: Date.now() }));
+  libApply(tracks, 'import');
 }
 $('import-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) importFile(f); });
 $('import-clear').onclick = () => { localStorage.removeItem('library'); libApply([], 'none'); loadFavorites(); };
