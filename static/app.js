@@ -114,14 +114,14 @@ function layoutGrid() {
   for (let cols = 1; cols <= N_BANDS; cols++) {
     const rows = Math.ceil(N_BANDS / cols);
     const tw = (area.w - gap * (cols - 1)) / cols, th = (area.h - gap * (rows - 1)) / rows;
-    const k = Math.min((tw - 16) / bw, (th - 52) / bh);
+    const k = Math.min((tw - 16) / bw, (th - 70) / bh);
     if (!best || k > best.k) best = { cols, rows, tw, th, k };
   }
   const tiles = [];
   for (let i = 0; i < N_BANDS; i++) {
     const c = i % best.cols, r = Math.floor(i / best.cols);
     const x = area.x + c * (best.tw + gap), y = area.y + r * (best.th + gap);
-    tiles.push({ x, y, w: best.tw, h: best.th, k: best.k, cx: x + best.tw / 2, cy: y + (best.th - 40) / 2 + 4 });
+    tiles.push({ x, y, w: best.tw, h: best.th, k: best.k, cx: x + best.tw / 2, cy: y + (best.th - 62) / 2 + 4 });
   }
   gridLayout = { ...best, tiles };
 }
@@ -251,21 +251,17 @@ function drawGrid(alpha = 1, skipTile = -1) {
     drawItems(b.items, tc, alpha * (hov ? 1 : 0.85));
     drawMarkers(tc, alpha * 0.7);
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(7,8,15,0.8)'; ctx.fillRect(t.x, t.y + t.h - 40, t.w, 40);
+    // Fuss: drei Zeilen, links / Mitte / rechts des Bands
+    ctx.fillStyle = 'rgba(7,8,15,0.8)'; ctx.fillRect(t.x, t.y + t.h - 62, t.w, 62);
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    let x = t.x + 12;
-    ctx.font = `600 15px ${fontFamily()}`;
-    const names = b.thirds, maxW = t.w - 24;
-    let fs = 15;
-    while (fs > 10 && names.reduce((w, g) => w + ctx.measureText(g.n).width, 0) + (names.length - 1) * 14 > maxW) { fs -= 1; ctx.font = `600 ${fs}px ${fontFamily()}`; }
-    for (let j = 0; j < names.length; j++) {
-      const g = names[j];
-      ctx.fillStyle = g.col; ctx.globalAlpha = alpha;
-      const tw = ctx.measureText(g.n).width;
-      if (x + tw > t.x + t.w - 10) break;
-      ctx.fillText(g.n, x, t.y + t.h - 20); x += tw;
-      if (j < names.length - 1) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillText('·', x + 4, t.y + t.h - 20); x += 14; }
-    }
+    ctx.font = `600 14px ${fontFamily()}`;
+    const maxW = t.w - 24;
+    b.thirds.forEach((g, j) => {
+      let name = g.n;
+      while (ctx.measureText(name).width > maxW && name.length > 4) name = name.slice(0, -2).trimEnd() + '…';
+      ctx.fillStyle = g.col; ctx.globalAlpha = alpha * (j === 1 ? 1 : 0.85);
+      ctx.fillText(name, t.x + 12, t.y + t.h - 50 + j * 19);
+    });
     ctx.restore();
   }
 }
