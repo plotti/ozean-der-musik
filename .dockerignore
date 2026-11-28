@@ -1,6 +1,10 @@
 *
 !server.py
 !enao.py
+!favorites.py
 !static/
 !data/
 !cache/genres/
+data/deezer_arl.txt
+data/deezer_cookies.txt
+data/deezer_token.json
