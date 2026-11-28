@@ -263,6 +263,9 @@ function render(now) {
     drawSceneBackdrop(state.scene, state.cam, 1);
     lastVis = drawItems(state.scene.items, state.cam, 1, { tapDim: true });
   }
+  if (state.mode === 'artists' && state.scene.exampleItem && !(state.selected && state.selected.item === state.scene.exampleItem)) {
+    const v = lastVis.find(v => v.it === state.scene.exampleItem); if (v) drawHighlight(v, '#ffffff');
+  }
   if (state.hover) { const v = lastVis.find(v => v.it === state.hover); if (v) drawHighlight(v, v.it.col); }
   if (state.selected) {
     const v = lastVis.find(v => v.it === state.selected.item);
@@ -380,16 +383,20 @@ function flyTo(target, dur = 650, done) {
   });
 }
 function artistsFitCam(scene) {
-  const b = scene.bbox, fit = fitCam(b.x0, b.y0, b.x1, b.y1, viewRect('artists'), 30);
+  const b = scene.core, fit = fitCam(b.x0, b.y0, b.x1, b.y1, viewRect('artists'), 60);
   const [vcx, vcy] = viewCenter('artists');
-  return camAt((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, Math.max(fit.k, 0.8), vcx, vcy);
+  return camAt((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, clamp(fit.k, 0.8, 1.5), vcx, vcy);
 }
 function makeArtistScene(genre, data) {
   const items = prepareItems(data.artists.map(a => ({ ...a })));
   for (const it of items) { const f = fav.byName.get(it.n); if (f) { it.fav = f; it.col = FAV_COLOR; } }
   const bbox = items.length ? { x0: Math.min(...items.map(i => i.x)), y0: Math.min(...items.map(i => i.y)), x1: Math.max(...items.map(i => i.x + i.w)), y1: Math.max(...items.map(i => i.y + i.h)) }
     : { x0: 0, y0: 0, x1: data.w || 1538, y1: data.h || 936 };
-  return { type: 'artists', items, w: data.w || 1538, h: data.h || 936, genre, data, bbox };
+  // Kern der Punkte (ohne Ausreisser): 8.–92. Perzentil, dafür wird die Startansicht zentriert
+  const pct = (arr, p) => { const a = [...arr].sort((u, v) => u - v); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; };
+  const core = items.length >= 8 ? { x0: pct(items.map(i => i.cx), 0.08), x1: pct(items.map(i => i.cx), 0.92), y0: pct(items.map(i => i.cy), 0.08), y1: pct(items.map(i => i.cy), 0.92) } : bbox;
+  const ex = parseExample(genre.e), exampleItem = ex ? items.find(i => i.n === ex.a) : null;
+  return { type: 'artists', items, w: data.w || 1538, h: data.h || 936, genre, data, bbox, core, exampleItem };
 }
 
 // ---- Daten ----
