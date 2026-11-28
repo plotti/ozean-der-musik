@@ -338,7 +338,7 @@ function transSurface(mapCam, done) {
       const aB = smooth(0.35, 0.75, t);
       if (aB > 0) { const cm = lerpCam(camB0, mapCam, easeOut(smooth(0.3, 1, t))); drawItems(MAP.items, cm, aB, { tapDim: true }); drawMarkers(cm, aB); }
     },
-    done() { state.mode = 'map'; state.scene = null; state.cam = mapCam; afterModeChange(); done && done(); },
+    done() { state.mode = 'map'; state.scene = null; state.cam = mapCam; state.stack = []; afterModeChange(); done && done(); },
   });
 }
 function transHop(genre, loader, done) {
@@ -420,39 +420,24 @@ function dive(genre) {
   const loader = loadGenre(genre.s).catch(err => { console.error(err); return emptyScene(); });
   // Auswahl behalten, wenn das Genre gerade spielt – die Musik läuft durch den Warp weiter
   if (!(state.selected && (state.selected.item === genre || state.selected.item.genre === genre))) select(genre, false);
-  if (state.mode === 'map') { pushState('Ozean'); state.stack[state.stack.length - 1].genre = genre; transDive(genre, loader); }
-  else if (state.mode === 'artists') { pushState(state.scene.genre.n, state.scene.genre.col); transHop(genre, loader); }
-}
-/** Karte-Kamera beim Auftauchen: dort, wo man eingetaucht ist – oder beim aktuellen Genre, falls man per Nachbar-Sprung weitergezogen ist */
-function surfaceCam(entry) {
-  const g = state.scene.genre;
-  if (entry.genre === g) return entry.cam;
-  const [vcx, vcy] = viewCenter('map');
-  return camAt(g.cx, g.cy, entry.cam.k, vcx, vcy);
+  if (state.mode === 'map') { state.stack = [{ mode: 'map', label: 'Ozean' }]; transDive(genre, loader); }
+  else if (state.mode === 'artists') transHop(genre, loader);
 }
 function goBack() {
-  if (state.transition || !state.stack.length) return;
-  const prev = state.stack.pop();
-  if (state.mode === 'artists' && prev.mode === 'map') transSurface(surfaceCam(prev));
-  else if (state.mode === 'artists' && prev.mode === 'artists') transHop(prev.scene.genre, Promise.resolve(prev.scene.data));
-  else { state.mode = prev.mode; state.cam = prev.cam; state.scene = prev.scene; afterModeChange(); }
+  if (state.transition || state.mode !== 'artists') return;
+  // Auftauchen: immer zur Karte, zentriert auf das Genre, in dem man gerade ist (auch nach Nachbar-Sprüngen)
+  const g = state.scene.genre, [vcx, vcy] = viewCenter('map');
+  state.stack = [];
+  transSurface(clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy)), () => select(g, false));
 }
-function goToStackIndex(i) {
-  if (state.transition || i >= state.stack.length) return;
-  const target = state.stack[i];
-  state.stack.length = i + 1;
-  const popped = state.stack.pop();
-  if (target.mode === 'map') {
-    if (state.mode === 'artists') transSurface(surfaceCam(popped)); else { state.cam = popped.cam; afterModeChange(); }
-  } else transHop(popped.scene.genre, Promise.resolve(popped.scene.data));
-}
+function goToStackIndex() { goBack(); }
 function flyToGenre(genre) {
   if (state.transition) return;
   const [vcx, vcy] = viewCenter('map');
   const target = camAt(genre.cx, genre.cy, K_JUMP, vcx, vcy);
   const after = () => select(genre, false);
   if (state.mode === 'map') flyTo(clampCam(target), 900, after);
-  else { state.stack = []; transSurface(clampCam(target), after); }
+  else transSurface(clampCam(target), after);
 }
 /** Zoom an einen Bildschirmpunkt: so weit, dass Wörter dort antippbar werden */
 function zoomInAt(sx, sy) {
@@ -470,7 +455,7 @@ function afterModeChange() {
   $('index').classList.toggle('show', state.mode === 'map');
   updateOrientation(true);
   $('credit').classList.toggle('show', state.mode === 'map');
-  $('back').disabled = !state.stack.length;
+  $('back').disabled = state.mode !== 'artists';
   if (state.mode === 'artists') $('card').classList.add('no-dive');
   state.dirty = true;
 }
@@ -713,6 +698,14 @@ window.addEventListener('keydown', e => {
   if (e.key === '/') { e.preventDefault(); openSearch(); }
 });
 $('back').onclick = goBack;
+function zoomBy(f) {
+  if (state.transition) return;
+  const k = clamp(state.cam.k * f, minK(), maxK());
+  const [vcx, vcy] = viewCenter(state.mode), [wx, wy] = s2w(state.cam, vcx, vcy);
+  flyTo(clampCam(camAt(wx, wy, k, vcx, vcy)), 350);
+}
+$('zoom-in').onclick = () => zoomBy(1.6);
+$('zoom-out').onclick = () => zoomBy(1 / 1.6);
 
 // ---- Suche ----
 let selIdx = -1, resultItems = [];
@@ -921,7 +914,7 @@ function dzJump(track, g) {
   const [vcx, vcy] = viewCenter('map');
   const target = clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy));
   if (state.mode === 'map') flyTo(target, 900, after);
-  else { state.stack = []; transSurface(target, after); }
+  else transSurface(target, after);
   if (W <= 700) dzTogglePanel(false);
 }
 function dzTogglePanel(open) {
@@ -948,7 +941,7 @@ async function dzLoveCurrent() {
     const r = await dzFetch('/api/deezer/search?q=' + encodeURIComponent(q)).catch(() => null);
     if (r && r.results && r.results.length) { hit = r.results[0]; break; }
   }
-  if (!hit) { b.classList.remove('busy'); b.textContent = '?'; b.title = 'Bei Deezer nicht gefunden'; return; }
+  if (!hit) { b.classList.remove('busy'); b.classList.add('err'); b.textContent = '?'; b.title = 'Bei Deezer nicht gefunden'; return; }
   const res = await dzFetch('/api/deezer/love?track_id=' + hit.id, { method: 'POST' }).catch(() => null);
   b.classList.remove('busy');
   if (res && res.ok) {
@@ -957,7 +950,7 @@ async function dzLoveCurrent() {
     if (res.already) return;
     dz.tracks.unshift({ id: hit.id, t: hit.t, a: hit.a, s: null }); dzRenderList();
     dzFetch('/api/locate?names=' + encodeURIComponent(hit.a)).then(loc => { const l = loc[hit.a]; if (l) { dz.tracks[0].s = l[0]; dz.byName = new Map(); for (const t of dz.tracks) { if (!dz.byName.has(t.a)) dz.byName.set(t.a, []); dz.byName.get(t.a).push(t); } dzMergeIntoFavorites(); dzRenderList(); } }).catch(() => {});
-  } else { b.textContent = '!'; b.title = 'Speichern fehlgeschlagen: ' + JSON.stringify(res); }
+  } else { b.classList.add('err'); b.textContent = '!'; b.title = 'Speichern fehlgeschlagen: ' + JSON.stringify(res); }
 }
 $('hearts-btn').onclick = () => dzTogglePanel();
 $('hearts-login').onclick = () => { location.href = '/deezer/login?key=' + encodeURIComponent(dz.key); };
