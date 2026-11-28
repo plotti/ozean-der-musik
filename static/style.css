@@ -100,6 +100,7 @@ button { font: inherit; color: var(--fg); cursor: pointer; user-select: none; -w
 #orient .c { text-align: center; }
 body.hearts-open #orient { left: 340px; }
 body.hearts-open #axis { left: 354px; }
+body.chips-open #axis { bottom: 112px; }
 
 /* Hinweiszeile */
 #hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); color: var(--muted); font-size: 15px; pointer-events: none; z-index: 5; transition: opacity .3s, bottom .35s; padding: 8px 16px; border-radius: 18px; background: rgba(3,14,30,0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
