@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
 ENV HOST=0.0.0.0 PORT=8080 PYTHONUNBUFFERED=1
-COPY server.py enao.py ./
+COPY server.py enao.py favorites.py ./
 COPY static ./static
 COPY data ./data
 COPY cache/genres ./cache/genres
