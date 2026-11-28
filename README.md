@@ -49,6 +49,25 @@ in den Kacheln der Oberfläche als rosa Schimmer, und im Künstler-Universum leu
 Tipp auf einen rosa Punkt zeigt den Artist mit seinen Liedern und spielt sie nacheinander an (30-s-Previews
 über die Deezer-API, vom Server per Redirect durchgereicht).
 
+## Deezer-Modus (optional, Feature-Flag)
+
+Ein Panel mit den eigenen Deezer-Herzen, Tipp auf ein Lied springt zur Stelle im Ozean, und ein Herz-Knopf
+auf der Karte speichert den gerade gehörten Beispielsong in die Deezer-Herzen. Braucht eine eigene Deezer-App:
+
+1. Auf https://developers.deezer.com/myapps eine App anlegen. Redirect-URL: `http://127.0.0.1:8871/deezer/callback`
+   (für die Live-App zusätzlich `https://ozean-der-musik.fly.dev/deezer/callback`).
+2. Index für alle Künstlernamen bauen (einmalig, braucht den vollen Cache): `python3 build_index.py`
+3. Server mit App-Daten und einem selbst gewählten Schlüssel starten:
+
+       DEEZER_APP_ID=… DEEZER_APP_SECRET=… DEEZER_KEY=meinschluessel python3 server.py
+
+4. App mit `http://127.0.0.1:8871/?deezer=meinschluessel` öffnen. Der Schlüssel wird im Browser gemerkt,
+   oben erscheint ein Herz. Im Panel „Mit Deezer verbinden" drücken, der OAuth-Login läuft über Deezer,
+   das Token landet in `data/deezer_token.json`.
+
+Ohne gültigen Schlüssel sind alle Deezer-Routen gesperrt, die Live-App bleibt also für andere unverändert.
+Auf Fly.io: `fly secrets set DEEZER_APP_ID=… DEEZER_APP_SECRET=… DEEZER_KEY=…`, nach jedem Deploy neu verbinden.
+
 ## Deployment (Fly.io)
 
 Der Genre-Cache und `data/favorites.json` werden ins Docker-Image gebacken, also vorher `scrape_all.py`

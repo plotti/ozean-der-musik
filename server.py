@@ -12,6 +12,7 @@ import urllib.error
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import enao
+import favorites as favmod
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(ROOT, "static")
@@ -22,6 +23,64 @@ GENRES_JSON = os.path.join(DATA, "genres.json")
 FAVORITES_JSON = os.path.join(DATA, "favorites.json")
 DEEZER_API = "https://api.deezer.com/track/%s"
 _deezer = {}          # id -> (preview_url, fetched_at)
+
+# ---- Deezer-Modus (optional, Feature-Flag) ----
+# Aktiv, wenn DEEZER_APP_ID, DEEZER_APP_SECRET und DEEZER_KEY gesetzt sind. Der Client schickt den
+# Schlüssel als Header X-Deezer-Key; ohne gültigen Schlüssel sind alle Deezer-Routen gesperrt.
+DEEZER_APP_ID = os.environ.get("DEEZER_APP_ID", "")
+DEEZER_APP_SECRET = os.environ.get("DEEZER_APP_SECRET", "")
+DEEZER_KEY = os.environ.get("DEEZER_KEY", "")
+DEEZER_TOKEN_FILE = os.path.join(DATA, "deezer_token.json")
+ARTIST_INDEX_JSON = os.path.join(DATA, "artist_index.json")
+_artist_index = None
+_loved_cache = {"t": 0, "data": None}
+
+
+def deezer_enabled():
+    return bool(DEEZER_APP_ID and DEEZER_APP_SECRET and DEEZER_KEY)
+
+
+def deezer_token():
+    try:
+        return json.load(open(DEEZER_TOKEN_FILE)).get("access_token", "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def deezer_api(path, token="", method="GET", params=None):
+    import urllib.parse
+    q = dict(params or {})
+    if token:
+        q["access_token"] = token
+    url = "https://api.deezer.com/" + path + ("?" + urllib.parse.urlencode(q) if q else "")
+    import urllib.request
+    req = urllib.request.Request(url, method=method, headers={"User-Agent": enao.UA})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def artist_index():
+    global _artist_index
+    if _artist_index is None:
+        try:
+            _artist_index = json.load(open(ARTIST_INDEX_JSON))
+            print("Artist-Index geladen: %d Einträge" % len(_artist_index), flush=True)
+        except Exception as e:  # noqa: BLE001
+            print("Kein Artist-Index (%s) - build_index.py ausführen" % e, flush=True)
+            _artist_index = {}
+    return _artist_index
+
+
+def locate_artist(name):
+    """Name → [slug, rang, Originalname] oder None."""
+    idx = artist_index()
+    for c in favmod.candidates(name):
+        if c in idx:
+            return idx[c]
+        ck = "~" + favmod.compact(c)
+        if ck in idx:
+            return idx[ck]
+    return None
 SLUG_RE = re.compile(r"^[a-z0-9]+$")
 _locks = {}
 _locks_guard = threading.Lock()
@@ -110,9 +169,111 @@ class Handler(SimpleHTTPRequestHandler):
         m = re.match(r"^/api/deezer/(\d+)\.mp3$", path)
         if m:
             return self.deezer_preview(m.group(1))
+        if path.startswith("/deezer/") or path.startswith("/api/deezer/") or path == "/api/locate":
+            return self.deezer_routes(path)
         if path == "/":
             self.path = "/index.html"
         return super().do_GET()
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if path.startswith("/api/deezer/"):
+            return self.deezer_routes(path)
+        return self.send_json(404, b'{"error":"not found"}', cache=False)
+
+    def query(self):
+        import urllib.parse
+        return dict(urllib.parse.parse_qsl(self.path.split("?", 1)[1] if "?" in self.path else ""))
+
+    def base_url(self):
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "127.0.0.1"
+        proto = self.headers.get("X-Forwarded-Proto") or "http"
+        return "%s://%s" % (proto, host)
+
+    def deezer_routes(self, path):
+        if not deezer_enabled():
+            return self.send_json(404, b'{"error":"deezer mode off"}', cache=False)
+        q = self.query()
+        key = self.headers.get("X-Deezer-Key") or q.get("key", "")
+        if key != DEEZER_KEY:
+            return self.send_json(403, b'{"error":"bad key"}', cache=False)
+        import urllib.parse
+        if path == "/deezer/login":
+            cb = self.base_url() + "/deezer/callback?key=" + urllib.parse.quote(DEEZER_KEY)
+            url = ("https://connect.deezer.com/oauth/auth.php?app_id=%s&redirect_uri=%s&perms=basic_access,manage_library,offline_access"
+                   % (DEEZER_APP_ID, urllib.parse.quote(cb, safe="")))
+            self.send_response(302); self.send_header("Location", url); self.end_headers(); return
+        if path == "/deezer/callback":
+            code = q.get("code", "")
+            if not code:
+                return self.send_json(400, json.dumps({"error": q.get("error_reason", "kein code")}).encode(), cache=False)
+            raw = enao.fetch("https://connect.deezer.com/oauth/access_token.php?app_id=%s&secret=%s&code=%s&output=json"
+                             % (DEEZER_APP_ID, DEEZER_APP_SECRET, code))
+            try:
+                tok = json.loads(raw)
+            except Exception:  # noqa: BLE001
+                return self.send_json(502, json.dumps({"error": "token: " + raw[:200]}).encode(), cache=False)
+            os.makedirs(DATA, exist_ok=True)
+            json.dump(tok, open(DEEZER_TOKEN_FILE, "w"))
+            _loved_cache["data"] = None
+            self.send_response(302); self.send_header("Location", "/?deezer=" + urllib.parse.quote(DEEZER_KEY)); self.end_headers(); return
+        if path == "/api/deezer/me":
+            tok = deezer_token()
+            if not tok:
+                return self.send_json(200, b'{"logged_in":false}', cache=False)
+            try:
+                me = deezer_api("user/me", tok)
+            except Exception as e:  # noqa: BLE001
+                return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+            if "error" in me:
+                return self.send_json(200, json.dumps({"logged_in": False, "error": me["error"]}).encode(), cache=False)
+            return self.send_json(200, json.dumps({"logged_in": True, "name": me.get("name"), "id": me.get("id")}).encode(), cache=False)
+        if path == "/api/deezer/loved":
+            tok = deezer_token()
+            if not tok:
+                return self.send_json(401, b'{"error":"nicht eingeloggt"}', cache=False)
+            import time
+            if _loved_cache["data"] is None or time.time() - _loved_cache["t"] > 120 or "refresh" in q:
+                tracks, index = [], 0
+                while True:
+                    page = deezer_api("user/me/tracks", tok, params={"limit": 200, "index": index})
+                    if "error" in page:
+                        return self.send_json(502, json.dumps(page).encode(), cache=False)
+                    for t in page.get("data", []):
+                        tracks.append({"id": t["id"], "t": t["title"], "a": t["artist"]["name"], "al": t.get("album", {}).get("title", ""),
+                                       "ts": t.get("time_add", 0)})
+                    if not page.get("next") or len(page.get("data", [])) == 0:
+                        break
+                    index += 200
+                for t in tracks:
+                    loc = locate_artist(t["a"])
+                    t["s"] = loc[0] if loc else None
+                _loved_cache.update(t=time.time(), data=tracks)
+            return self.send_json(200, json.dumps({"tracks": _loved_cache["data"]}).encode(), cache=False)
+        if path == "/api/deezer/search":
+            try:
+                res = deezer_api("search", params={"q": q.get("q", ""), "limit": 5})
+            except Exception as e:  # noqa: BLE001
+                return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+            out = [{"id": t["id"], "t": t["title"], "a": t["artist"]["name"], "al": t.get("album", {}).get("title", "")} for t in res.get("data", [])]
+            return self.send_json(200, json.dumps({"results": out}).encode(), cache=False)
+        if path == "/api/deezer/love" and self.command == "POST":
+            tok = deezer_token()
+            if not tok:
+                return self.send_json(401, b'{"error":"nicht eingeloggt"}', cache=False)
+            tid = q.get("track_id", "")
+            if not tid.isdigit():
+                return self.send_json(400, b'{"error":"track_id"}', cache=False)
+            try:
+                res = deezer_api("user/me/tracks", tok, method="POST", params={"track_id": tid})
+            except Exception as e:  # noqa: BLE001
+                return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+            _loved_cache["data"] = None
+            return self.send_json(200, json.dumps({"ok": res is True or res == "true", "raw": res}).encode(), cache=False)
+        if path == "/api/locate":
+            names = [n for n in q.get("names", "").split("|") if n]
+            return self.send_json(200, json.dumps({n: locate_artist(n) for n in names}).encode(), cache=False)
+        return self.send_json(404, b'{"error":"not found"}', cache=False)
 
     def deezer_preview(self, tid):
         """Leitet auf die 30-s-Preview von Deezer um (URLs sind zeitlich begrenzt, daher kurz gecacht)."""

@@ -15,12 +15,23 @@
 <header id="topbar">
   <button id="back" aria-label="Zurück">←</button>
   <nav id="crumbs"></nav>
+  <button id="hearts-btn" aria-label="Deezer-Herzen" hidden>♥</button>
   <button id="search-btn" aria-label="Suchen">⌕</button>
 </header>
 <div id="searchbox">
   <input id="search" type="search" placeholder="Genre suchen …" autocomplete="off" spellcheck="false">
   <ul id="results"></ul>
 </div>
+
+<aside id="hearts" hidden>
+  <div class="head">
+    <strong>Deine Herzen</strong>
+    <span id="hearts-status" class="muted"></span>
+    <button id="hearts-login" hidden>Mit Deezer verbinden</button>
+  </div>
+  <input id="hearts-filter" type="search" placeholder="Filtern …" autocomplete="off">
+  <ul id="hearts-list"></ul>
+</aside>
 
 <aside id="axis">
   <span class="top">elektrisch</span>
@@ -38,6 +49,7 @@
     <div id="card-name"></div>
     <div id="card-example"></div>
   </div>
+  <button id="card-heart" aria-label="Zu Deezer-Herzen hinzufügen" hidden>♥</button>
   <button id="card-dive">Abtauchen</button>
   <button id="card-close" aria-label="Schliessen">×</button>
   <div id="card-bar"><div id="card-prog"></div></div>

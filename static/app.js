@@ -35,6 +35,7 @@ const state = {
   dirty: true,
 };
 const fav = { loaded: false, list: [], byName: new Map(), byGenre: new Map() };
+const dz = { key: '', open: false, loggedIn: false, tracks: [], byName: new Map() };   // Deezer-Modus (Feature-Flag)
 const cache = new Map();
 
 // ---- Hilfsfunktionen ----
@@ -84,8 +85,8 @@ function fitCam(wx0, wy0, wx1, wy1, rect, pad = 0) {
 }
 function camAt(wx, wy, k, sx, sy) { return { x: wx - (sx - W / 2) / k, y: wy - (sy - H / 2) / k, k }; }
 function viewRect(mode) {
-  const bottom = mode === 'artists' ? 96 : 40;
-  return { x: 0, y: TOPBAR, w: W, h: H - TOPBAR - bottom };
+  const bottom = mode === 'artists' ? 96 : 40, left = dz.open && W > 700 ? 340 : 0;
+  return { x: left, y: TOPBAR, w: W - left, h: H - TOPBAR - bottom };
 }
 function viewCenter(mode) { const r = viewRect(mode); return [r.x + r.w / 2, r.y + r.h / 2]; }
 function maxK() { return state.mode === 'artists' ? 10 : 7; }
@@ -606,6 +607,7 @@ function select(item, autoplay = true) {
   state.selected = { item, scene };
   const card = $('card');
   updateCardText();
+  updateHeartButton();
   card.classList.toggle('no-dive', scene !== MAP);
   card.classList.add('show'); document.body.classList.add('card-open');
   if (autoplay && !same) play(item);
@@ -885,6 +887,125 @@ function drawFx(now, dt) {
   ocean.fxb = ocean.fxb.filter(b => b.age < b.life);
 }
 
+// ---- Deezer-Modus: Herzen-Panel und Herz-Knopf (optional, per ?deezer=<key>) ----
+function dzFetch(path, opts = {}) {
+  return fetch(path, { ...opts, headers: { 'X-Deezer-Key': dz.key, ...(opts.headers || {}) } }).then(r => r.json());
+}
+async function dzInit() {
+  const m = location.search.match(/[?&]deezer=([^&]+)/);
+  if (m) { localStorage.setItem('deezerKey', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.hash); }
+  dz.key = localStorage.getItem('deezerKey') || '';
+  if (!dz.key) return;
+  const me = await dzFetch('/api/deezer/me').catch(() => null);
+  if (!me || me.error === 'deezer mode off' || me.error === 'bad key') { console.warn('Deezer-Modus nicht aktiv', me); return; }
+  $('hearts-btn').hidden = false; $('hearts').hidden = false;
+  dz.loggedIn = !!me.logged_in;
+  $('hearts-status').textContent = dz.loggedIn ? 'verbunden als ' + (me.name || '') : 'nicht verbunden';
+  $('hearts-login').hidden = dz.loggedIn;
+  if (dz.loggedIn) dzLoadLoved();
+}
+async function dzLoadLoved(refresh = false) {
+  $('hearts-status').textContent = 'lade Herzen …';
+  const r = await dzFetch('/api/deezer/loved' + (refresh ? '?refresh=1' : '')).catch(e => ({ error: String(e) }));
+  if (r.error) { $('hearts-status').textContent = 'Fehler: ' + JSON.stringify(r.error).slice(0, 80); return; }
+  dz.tracks = r.tracks;
+  dz.byName = new Map();
+  for (const t of dz.tracks) { if (!dz.byName.has(t.a)) dz.byName.set(t.a, []); dz.byName.get(t.a).push(t); }
+  const located = dz.tracks.filter(t => t.s).length;
+  $('hearts-status').textContent = `${dz.tracks.length} Lieder, ${located} auf der Karte`;
+  dzMergeIntoFavorites();
+  dzRenderList();
+}
+/** Live-Herzen als rosa Marker: Artists, die noch nicht aus der CSV bekannt sind, ergänzen */
+function dzMergeIntoFavorites() {
+  let added = 0;
+  for (const [name, tracks] of dz.byName) {
+    const slug = tracks.find(t => t.s)?.s; if (!slug) continue;
+    const g = genres.bySlug.get(slug); if (!g) continue;
+    const known = [...fav.byName.values()].find(a => a.name === name) || fav.byName.get(name);
+    if (known) { known.live = tracks; continue; }
+    const a = { name, match: name, primary: slug, genres: [{ s: slug, r: 0 }], songs: tracks.map(t => ({ t: t.t, id: String(t.id) })), live: tracks };
+    a.item = { n: name, col: FAV_COLOR, e: '', p: '', z: 100, w: 0, h: 0, fav: a, genre: g };
+    fav.byName.set(name, a);
+    if (!fav.byGenre.has(slug)) fav.byGenre.set(slug, { genre: g, artists: [] });
+    const entry = fav.byGenre.get(slug); entry.artists.push(a); entry.pos = null;
+    added++;
+  }
+  fav.list = [...fav.byGenre.values()]; fav.loaded = true;
+  if (added) { state.dirty = true; updateHint(); }
+}
+function dzRenderList() {
+  const ul = $('hearts-list'); ul.innerHTML = '';
+  const q = $('hearts-filter').value.trim().toLowerCase();
+  const frag = document.createDocumentFragment();
+  for (const t of dz.tracks) {
+    if (q && !(t.t.toLowerCase().includes(q) || t.a.toLowerCase().includes(q))) continue;
+    const li = document.createElement('li');
+    const g = t.s && genres.bySlug.get(t.s);
+    li.innerHTML = `<span class="t">${esc(t.t)}</span><span class="a">${esc(t.a)}${g ? ` · <i>${esc(g.n)}</i>` : ''}</span>`;
+    if (!g) li.classList.add('nowhere');
+    else li.onclick = () => dzJump(t, g);
+    frag.appendChild(li);
+  }
+  ul.appendChild(frag);
+}
+/** Vom Herzen-Eintrag an die Stelle im Ozean springen */
+function dzJump(track, g) {
+  if (state.transition) return;
+  const entry = fav.byName.get(track.a) || [...fav.byName.values()].find(a => a.name === track.a);
+  const after = () => { if (entry && entry.item) { select(entry.item, false); } else select(g, false); };
+  const k = Math.max(TAP_FONT + 6, 26) / (BASE_FONT * g.z / 100);
+  const [vcx, vcy] = viewCenter('map');
+  const target = camAt(g.cx, g.cy, k, vcx, vcy);
+  if (state.mode === 'grid') { pushState('Oberfläche'); transGridToMap(bandOfCam({ y: g.cy }), target, after); }
+  else if (state.mode === 'map') flyTo(target, 900, after);
+  else {
+    while (state.stack.length && state.stack[state.stack.length - 1].mode !== 'map') state.stack.pop();
+    if (!state.stack.length) state.stack.push({ mode: 'grid', cam: { x: 0, y: 0, k: 1 }, scene: null, label: 'Oberfläche' });
+    if (state.stack[state.stack.length - 1].mode === 'map') state.stack.pop();
+    transSurface(target, after);
+  }
+  if (W <= 700) dzTogglePanel(false);
+}
+function dzTogglePanel(open) {
+  dz.open = open === undefined ? !dz.open : open;
+  $('hearts').classList.toggle('show', dz.open); $('hearts-btn').classList.toggle('on', dz.open);
+  state.dirty = true;
+}
+/** Herz-Knopf auf der Karte: Beispielsong des gewählten Genres/Artists bei Deezer suchen und herzen */
+function parseExample(e) { const m = (e || '').match(/^(.*?)\s+"(.*)"\s*$/); return m ? { a: m[1], t: m[2] } : null; }
+function updateHeartButton() {
+  const b = $('card-heart');
+  if (!dz.key || !dz.loggedIn || !state.selected) { b.hidden = true; return; }
+  const item = state.selected.item;
+  if (item.fav || !parseExample(item.e)) { b.hidden = true; return; }
+  b.hidden = false; b.className = ''; b.textContent = '♥'; b.title = 'Diesen Song zu deinen Deezer-Herzen';
+}
+async function dzLoveCurrent() {
+  const item = state.selected && state.selected.item, ex = item && parseExample(item.e);
+  if (!ex) return;
+  const b = $('card-heart'); b.classList.add('busy');
+  const tries = [`artist:"${ex.a}" track:"${ex.t.replace(/\s*[-(].*$/, '')}"`, `${ex.a} ${ex.t}`];
+  let hit = null;
+  for (const q of tries) {
+    const r = await dzFetch('/api/deezer/search?q=' + encodeURIComponent(q)).catch(() => null);
+    if (r && r.results && r.results.length) { hit = r.results[0]; break; }
+  }
+  if (!hit) { b.classList.remove('busy'); b.textContent = '?'; b.title = 'Bei Deezer nicht gefunden'; return; }
+  const res = await dzFetch('/api/deezer/love?track_id=' + hit.id, { method: 'POST' }).catch(() => null);
+  b.classList.remove('busy');
+  if (res && res.ok) {
+    b.classList.add('done'); b.title = `Gespeichert: ${hit.a} – ${hit.t}`;
+    $('card-example').textContent = `♥ gespeichert: ${hit.a} – ${hit.t}`;
+    dz.tracks.unshift({ id: hit.id, t: hit.t, a: hit.a, s: null }); dzRenderList();
+    dzFetch('/api/locate?names=' + encodeURIComponent(hit.a)).then(loc => { const l = loc[hit.a]; if (l) { dz.tracks[0].s = l[0]; dz.byName = new Map(); for (const t of dz.tracks) { if (!dz.byName.has(t.a)) dz.byName.set(t.a, []); dz.byName.get(t.a).push(t); } dzMergeIntoFavorites(); dzRenderList(); } }).catch(() => {});
+  } else { b.textContent = '!'; b.title = 'Speichern fehlgeschlagen: ' + JSON.stringify(res); }
+}
+$('hearts-btn').onclick = () => dzTogglePanel();
+$('hearts-login').onclick = () => { location.href = '/deezer/login?key=' + encodeURIComponent(dz.key); };
+$('hearts-filter').addEventListener('input', dzRenderList);
+$('card-heart').onclick = dzLoveCurrent;
+
 // ---- Hauptschleife ----
 function loop(now) {
   const dt = Math.min(0.05, (now - (ocean.last || now)) / 1000); ocean.last = now;
@@ -904,7 +1025,7 @@ async function init() {
   MAP = { w: data.w, h: data.h, items: prepareItems(data.genres) };
   for (const g of MAP.items) genres.bySlug.set(g.s, g);
   buildBands(); layoutGrid(); oceanInit();
-  loadFavorites();
+  loadFavorites().then(dzInit);
   window.addEventListener('resize', resize);
   $('loading').classList.add('hide');
   afterModeChange();
