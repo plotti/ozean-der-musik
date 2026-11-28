@@ -563,10 +563,19 @@ function updateHash() {
 function favSongs(entry) { return entry.songs.filter(s => s.id).map(s => ({ t: s.t, id: s.id, url: '/api/deezer/' + s.id + '.mp3' })); }
 function updateOpenLink() {
   // Vollständig abspielen geht nur in Deezer selbst: Link auf den aktuellen Titel (App oder Web, dort angemeldet)
-  const a = $('card-open'), pl = state.playlist;
+  const a = $('card-open'), pl = state.playlist, item = state.selected && state.selected.item;
   const id = pl && pl.songs[pl.idx] && pl.songs[pl.idx].id;
-  if (!id) { a.hidden = true; return; }
-  a.href = 'https://www.deezer.com/track/' + id; a.hidden = false;
+  if (id) { a.href = 'https://www.deezer.com/track/' + id; a.hidden = false; return; }
+  a.hidden = true;
+  // Beispielsong eines Genres/Künstlers: Titel bei Deezer suchen und verlinken (nur im Deezer-Modus)
+  const ex = dz.key && item && parseExample(item.e);
+  if (!ex) return;
+  const q = `artist:"${ex.a}" track:"${ex.t.replace(/\s*[-(].*$/, '')}"`;
+  dzFetch('/api/deezer/search?q=' + encodeURIComponent(q)).then(r => {
+    if (!state.selected || state.selected.item !== item) return;
+    const hit = r && r.results && r.results[0];
+    if (hit) { a.href = 'https://www.deezer.com/track/' + hit.id; a.hidden = false; }
+  }).catch(() => {});
 }
 function updateCardText() {
   updateOpenLink();
@@ -870,9 +879,11 @@ function drawFx(now, dt) {
 function dzFetch(path, opts = {}) {
   return fetch(path, { ...opts, headers: { 'X-Deezer-Key': dz.key, ...(opts.headers || {}) } }).then(r => r.json());
 }
-async function dzInit() {
+function dzCaptureKey() {   // früh beim Start, bevor updateHash() die URL umschreibt
   const m = location.search.match(/[?&]deezer=([^&]+)/);
   if (m) { localStorage.setItem('deezerKey', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.hash); }
+}
+async function dzInit() {
   dz.key = localStorage.getItem('deezerKey') || '';
   if (!dz.key) return;
   const me = await dzFetch('/api/deezer/me').catch(() => null);
@@ -997,6 +1008,7 @@ function loop(now) {
 // ---- Start ----
 async function init() {
   const hashMatch = location.hash.match(/^#\/([a-z0-9]+)$/);
+  dzCaptureKey();
   resize();
   const data = await fetch('/api/genres').then(r => r.json());
   genres = { bySlug: new Map() };
