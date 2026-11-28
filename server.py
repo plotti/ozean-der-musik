@@ -269,6 +269,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.deezer_preview(m.group(1))
         if path == "/api/locate":
             return self.locate(self.query().get("names", "").split("|"))
+        if path == "/api/artists":
+            return self.artist_search(self.query().get("q", ""))
         if path == "/api/deezer/search":
             return self.deezer_search(self.query().get("q", ""))
         if path.startswith("/deezer/") or path.startswith("/api/deezer/"):
@@ -297,6 +299,22 @@ class Handler(SimpleHTTPRequestHandler):
             if n and n not in out:
                 out[n] = locate_artist(n)
         return self.send_json(200, json.dumps(out).encode(), cache=False)
+
+    def artist_search(self, q):
+        """Künstler-Suche im Index: erst Namensanfang, dann Wortanfang."""
+        key = favmod.norm(q)[:60]
+        db = artist_index()
+        if not key or db is None:
+            return self.send_json(200, b'{"results":[]}', cache=False)
+        out, seen = [], set()
+        with _index_lock:
+            for pattern in (key + "%", "% " + key + "%"):
+                for name, slug, rank in db.execute("SELECT name, slug, rank FROM artists WHERE key LIKE ? AND key NOT LIKE '~%' ORDER BY length(name), rank LIMIT 12", (pattern,)):
+                    if name not in seen:
+                        seen.add(name); out.append({"n": name, "s": slug, "r": rank})
+                if len(out) >= 12:
+                    break
+        return self.send_json(200, json.dumps({"results": out[:12]}).encode(), cache=False)
 
     def deezer_search(self, q):
         """Öffentliche Deezer-Suche (ohne Login) – für Links auf Titel."""

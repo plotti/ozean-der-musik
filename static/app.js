@@ -430,13 +430,13 @@ const emptyScene = () => ({ artists: [], w: 1538, h: 936, nearby: { items: [] },
 
 // ---- Navigation ----
 function pushState(label, color) { state.stack.push({ mode: state.mode, cam: { ...state.cam }, scene: state.scene, label, color }); }
-function dive(genre) {
+function dive(genre, after) {
   if (state.transition) return;
   const loader = loadGenre(genre.s).catch(err => { console.error(err); return emptyScene(); });
   // Auswahl behalten, wenn das Genre gerade spielt – die Musik läuft durch den Warp weiter
   if (!(state.selected && (state.selected.item === genre || state.selected.item.genre === genre))) select(genre, false);
-  if (state.mode === 'map') { state.stack = [{ mode: 'map', label: 'Ozean' }]; transDive(genre, loader); }
-  else if (state.mode === 'artists') transHop(genre, loader);
+  if (state.mode === 'map') { state.stack = [{ mode: 'map', label: 'Ozean' }]; transDive(genre, loader, after); }
+  else if (state.mode === 'artists') transHop(genre, loader, after);
 }
 function goBack() {
   if (state.transition || state.mode !== 'artists') return;
@@ -453,6 +453,15 @@ function flyToGenre(genre) {
   const after = () => select(genre, false);
   if (state.mode === 'map') flyTo(clampCam(target, 'map'), 900, after);
   else transSurface(clampCam(target, 'map'), after);
+}
+/** Künstler aus der Suche: ins Genre abtauchen und den Künstler auswählen */
+function goToArtist(name, slug) {
+  const g = genres.bySlug.get(slug); if (!g || state.transition) return;
+  const pick = () => { const it = state.scene && state.scene.items.find(i => i.n === name); if (it) select(it, false); };
+  if (state.mode === 'artists' && state.scene.genre === g) { pick(); return; }
+  if (state.mode === 'artists') { dive(g, pick); return; }
+  const [vcx, vcy] = viewCenter('map');
+  flyTo(clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy), 'map'), 700, () => dive(g, pick));
 }
 /** Zoom an einen Bildschirmpunkt: so weit, dass Wörter dort antippbar werden */
 function zoomInAt(sx, sy) {
@@ -756,7 +765,7 @@ $('zoom-in').onclick = () => zoomBy(1.6);
 $('zoom-out').onclick = () => zoomBy(1 / 1.6);
 
 // ---- Suche ----
-let selIdx = -1, resultItems = [];
+let selIdx = -1, resultItems = [], searchSeq = 0;
 function openSearch() { $('searchbox').classList.add('open'); $('search').focus(); }
 function closeSearch() { $('searchbox').classList.remove('open'); $('results').classList.remove('open'); $('search').blur(); }
 $('search-btn').onclick = () => $('searchbox').classList.contains('open') ? closeSearch() : openSearch();
@@ -769,23 +778,41 @@ function doSearch(q) {
     if (i === 0) starts.push(g); else if (i > 0) contains.push(g);
     if (starts.length > 40) break;
   }
-  resultItems = [...starts, ...contains].slice(0, 30); selIdx = resultItems.length ? 0 : -1;
+  const genreHits = [...starts, ...contains].slice(0, 12).map(g => ({ kind: 'genre', g }));
+  renderResults(genreHits, []);
+  const seq = ++searchSeq;
+  fetch('/api/artists?q=' + encodeURIComponent(q)).then(r => r.json()).then(r => {
+    if (seq !== searchSeq) return;
+    renderResults(genreHits, (r.results || []).map(a => ({ kind: 'artist', a })));
+  }).catch(() => {});
+}
+function renderResults(genreHits, artistHits) {
+  const res = $('results');
+  resultItems = [...genreHits, ...artistHits]; selIdx = resultItems.length ? 0 : -1;
   res.innerHTML = '';
-  resultItems.forEach((g, i) => {
-    const li = document.createElement('li'); li.innerHTML = `<span style="color:${g.col}">${esc(g.n)}</span><span class="ex">${esc(g.e || '')}</span>`;
+  const addHead = txt => { const li = document.createElement('li'); li.className = 'head'; li.textContent = txt; res.appendChild(li); };
+  if (genreHits.length) addHead('Genres');
+  resultItems.forEach((it, i) => {
+    if (i === genreHits.length && artistHits.length) addHead('Künstler');
+    const li = document.createElement('li');
+    if (it.kind === 'genre') li.innerHTML = `<span style="color:${it.g.col}">${esc(it.g.n)}</span><span class="ex">${esc(it.g.e || '')}</span>`;
+    else { const g = genres.bySlug.get(it.a.s); li.innerHTML = `<span>${esc(it.a.n)}</span><span class="ex" style="color:${g ? g.col : ''}">${esc(g ? g.n : '')}</span>`; }
     if (i === selIdx) li.classList.add('sel');
-    li.onpointerdown = ev => { ev.preventDefault(); pickResult(g); };
+    li.onpointerdown = ev => { ev.preventDefault(); pickResult(it); };
     res.appendChild(li);
   });
   res.classList.toggle('open', resultItems.length > 0);
 }
-function pickResult(g) { $('search').value = ''; closeSearch(); flyToGenre(g); }
+function pickResult(it) {
+  $('search').value = ''; closeSearch();
+  if (it.kind === 'genre') flyToGenre(it.g); else goToArtist(it.a.n, it.a.s);
+}
 $('search').addEventListener('input', e => doSearch(e.target.value));
 $('search').addEventListener('keydown', e => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault(); if (!resultItems.length) return;
     selIdx = (selIdx + (e.key === 'ArrowDown' ? 1 : -1) + resultItems.length) % resultItems.length;
-    [...$('results').children].forEach((li, i) => li.classList.toggle('sel', i === selIdx));
+    [...$('results').querySelectorAll('li:not(.head)')].forEach((li, i) => li.classList.toggle('sel', i === selIdx));
   } else if (e.key === 'Enter') { if (selIdx >= 0) pickResult(resultItems[selIdx]); }
   else if (e.key === 'Escape') closeSearch();
 });

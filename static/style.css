@@ -58,6 +58,8 @@ button { font: inherit; color: var(--fg); cursor: pointer; user-select: none; -w
 #results.open { display: block; }
 #results li { padding: 0 14px; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-radius: 10px; cursor: pointer; }
 #results li:active, #results li.sel { background: rgba(255,255,255,0.1); }
+#results li.head { min-height: 28px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); cursor: default; padding-top: 6px; }
+#results li.head:active { background: none; }
 #results li .ex { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
 
 /* Deezer-Herzen-Panel */
