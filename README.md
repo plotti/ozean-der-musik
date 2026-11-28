@@ -52,21 +52,24 @@ Tipp auf einen rosa Punkt zeigt den Artist mit seinen Liedern und spielt sie nac
 ## Deezer-Modus (optional, Feature-Flag)
 
 Ein Panel mit den eigenen Deezer-Herzen, Tipp auf ein Lied springt zur Stelle im Ozean, und ein Herz-Knopf
-auf der Karte speichert den gerade gehörten Beispielsong in die Deezer-Herzen. Braucht eine eigene Deezer-App:
+auf der Karte speichert den gerade gehörten Beispielsong in die Deezer-Herzen.
 
-1. Auf https://developers.deezer.com/myapps eine App anlegen. Redirect-URL: `http://127.0.0.1:8871/deezer/callback`
-   (für die Live-App zusätzlich `https://ozean-der-musik.fly.dev/deezer/callback`).
-2. Index für alle Künstlernamen bauen (einmalig, braucht den vollen Cache): `python3 build_index.py`
-3. Server mit App-Daten und einem selbst gewählten Schlüssel starten:
+Zwei Wege zur Anmeldung. Deezer nimmt derzeit keine neuen Entwickler-Apps an, deshalb ist Weg A der praktikable:
 
-       DEEZER_APP_ID=… DEEZER_APP_SECRET=… DEEZER_KEY=meinschluessel python3 server.py
+**A: Cookie der eigenen Deezer-Sitzung (inoffizielle Web-API, wie sie deezer.com selbst nutzt).**
+Im Browser bei deezer.com einloggen, in den Entwicklertools unter Application → Cookies → www.deezer.com den
+Wert des Cookies `arl` kopieren. Nie weitergeben, er ist ein Vollzugriff auf das Konto. Dann:
 
-4. App mit `http://127.0.0.1:8871/?deezer=meinschluessel` öffnen. Der Schlüssel wird im Browser gemerkt,
-   oben erscheint ein Herz. Im Panel „Mit Deezer verbinden" drücken, der OAuth-Login läuft über Deezer,
-   das Token landet in `data/deezer_token.json`.
+    python3 build_index.py                      # einmalig: Index aller Künstlernamen (braucht den vollen Cache)
+    DEEZER_ARL=… DEEZER_KEY=meinschluessel python3 server.py
 
-Ohne gültigen Schlüssel sind alle Deezer-Routen gesperrt, die Live-App bleibt also für andere unverändert.
-Auf Fly.io: `fly secrets set DEEZER_APP_ID=… DEEZER_APP_SECRET=… DEEZER_KEY=…`, nach jedem Deploy neu verbinden.
+**B: Eigene Deezer-App (OAuth)**, falls Deezer die Registrierung wieder öffnet: App unter
+https://developers.deezer.com/myapps anlegen, Redirect-URL `http://127.0.0.1:8871/deezer/callback`, dann
+`DEEZER_APP_ID=… DEEZER_APP_SECRET=… DEEZER_KEY=… python3 server.py` und im Panel „Mit Deezer verbinden".
+
+Danach die App mit `http://127.0.0.1:8871/?deezer=meinschluessel` öffnen. Der Schlüssel wird im Browser gemerkt,
+oben erscheint ein Herz. Ohne gültigen Schlüssel sind alle Deezer-Routen gesperrt, die Live-App bleibt für
+andere unverändert. Auf Fly.io: `fly secrets set DEEZER_ARL=… DEEZER_KEY=…`.
 
 ## Deployment (Fly.io)
 

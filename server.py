@@ -31,13 +31,46 @@ DEEZER_APP_ID = os.environ.get("DEEZER_APP_ID", "")
 DEEZER_APP_SECRET = os.environ.get("DEEZER_APP_SECRET", "")
 DEEZER_KEY = os.environ.get("DEEZER_KEY", "")
 DEEZER_TOKEN_FILE = os.path.join(DATA, "deezer_token.json")
+# Alternative ohne Deezer-App: das Cookie "arl" der eigenen eingeloggten Deezer-Sitzung (inoffizielle Web-API)
+DEEZER_ARL = os.environ.get("DEEZER_ARL", "").strip()
+_gw = {"token": "", "sid": "", "user": None, "t": 0}
 ARTIST_INDEX_JSON = os.path.join(DATA, "artist_index.json")
 _artist_index = None
 _loved_cache = {"t": 0, "data": None}
 
 
 def deezer_enabled():
-    return bool(DEEZER_APP_ID and DEEZER_APP_SECRET and DEEZER_KEY)
+    return bool(DEEZER_KEY and (DEEZER_ARL or (DEEZER_APP_ID and DEEZER_APP_SECRET)))
+
+
+def gw_call(method, payload=None, token=None):
+    """Interne Web-API von deezer.com (gw-light), authentifiziert über das arl-Cookie."""
+    import time
+    import urllib.request
+    if token is None:
+        if not _gw["token"] or time.time() - _gw["t"] > 600:
+            gw_login()
+        token = _gw["token"]
+    url = "https://www.deezer.com/ajax/gw-light.php?method=%s&input=3&api_version=1.0&api_token=%s" % (method, token)
+    cookie = "arl=%s" % DEEZER_ARL + ("; sid=%s" % _gw["sid"] if _gw["sid"] else "")
+    req = urllib.request.Request(url, data=json.dumps(payload or {}).encode(), method="POST", headers={
+        "User-Agent": "Mozilla/5.0", "Content-Type": "application/json", "Cookie": cookie, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        for h, v in r.getheaders():
+            if h.lower() == "set-cookie" and v.startswith("sid="):
+                _gw["sid"] = v.split(";", 1)[0][4:]
+        data = json.loads(r.read().decode("utf-8", "replace"))
+    if data.get("error"):
+        raise RuntimeError("gw %s: %s" % (method, data["error"]))
+    return data.get("results")
+
+
+def gw_login():
+    import time
+    _gw.update(token="", sid="")
+    res = gw_call("deezer.getUserData", token="")
+    _gw.update(token=res.get("checkForm", ""), user=res.get("USER", {}), t=time.time())
+    return _gw["user"]
 
 
 def deezer_token():
@@ -198,6 +231,8 @@ class Handler(SimpleHTTPRequestHandler):
         if key != DEEZER_KEY:
             return self.send_json(403, b'{"error":"bad key"}', cache=False)
         import urllib.parse
+        if path == "/deezer/login" and DEEZER_ARL:
+            self.send_response(302); self.send_header("Location", "/?deezer=" + urllib.parse.quote(DEEZER_KEY)); self.end_headers(); return
         if path == "/deezer/login":
             cb = self.base_url() + "/deezer/callback?key=" + urllib.parse.quote(DEEZER_KEY)
             url = ("https://connect.deezer.com/oauth/auth.php?app_id=%s&redirect_uri=%s&perms=basic_access,manage_library,offline_access"
@@ -217,6 +252,45 @@ class Handler(SimpleHTTPRequestHandler):
             json.dump(tok, open(DEEZER_TOKEN_FILE, "w"))
             _loved_cache["data"] = None
             self.send_response(302); self.send_header("Location", "/?deezer=" + urllib.parse.quote(DEEZER_KEY)); self.end_headers(); return
+        if path == "/api/deezer/me" and DEEZER_ARL:
+            try:
+                u = gw_login()
+            except Exception as e:  # noqa: BLE001
+                return self.send_json(200, json.dumps({"logged_in": False, "error": str(e)}).encode(), cache=False)
+            ok = bool(u and u.get("USER_ID"))
+            return self.send_json(200, json.dumps({"logged_in": ok, "name": u.get("BLOG_NAME") if ok else None, "id": u.get("USER_ID") if ok else None,
+                                                   "error": None if ok else "arl-Cookie ungültig oder abgelaufen"}).encode(), cache=False)
+        if path == "/api/deezer/loved" and DEEZER_ARL:
+            import time
+            if _loved_cache["data"] is None or time.time() - _loved_cache["t"] > 120 or "refresh" in q:
+                try:
+                    u = gw_login()
+                    if not u.get("USER_ID"):
+                        return self.send_json(401, b'{"error":"arl-Cookie ungueltig"}', cache=False)
+                    res = gw_call("deezer.pageProfile", {"USER_ID": u["USER_ID"], "tab": "loved", "nb": 10000})
+                    items = (res.get("TAB", {}).get("loved", {}) or {}).get("data", [])
+                except Exception as e:  # noqa: BLE001
+                    return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+                tracks = []
+                for t in items:
+                    title = t.get("SNG_TITLE", "") + ((" " + t["VERSION"]) if t.get("VERSION") else "")
+                    tracks.append({"id": int(t.get("SNG_ID", 0)), "t": title.strip(), "a": t.get("ART_NAME", ""), "al": t.get("ALB_TITLE", ""),
+                                   "ts": t.get("DATE_FAVORITE", "")})
+                for t in tracks:
+                    loc = locate_artist(t["a"])
+                    t["s"] = loc[0] if loc else None
+                _loved_cache.update(t=time.time(), data=tracks)
+            return self.send_json(200, json.dumps({"tracks": _loved_cache["data"]}).encode(), cache=False)
+        if path == "/api/deezer/love" and self.command == "POST" and DEEZER_ARL:
+            tid = q.get("track_id", "")
+            if not tid.isdigit():
+                return self.send_json(400, b'{"error":"track_id"}', cache=False)
+            try:
+                res = gw_call("favorite_song.add", {"SNG_ID": tid})
+            except Exception as e:  # noqa: BLE001
+                return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+            _loved_cache["data"] = None
+            return self.send_json(200, json.dumps({"ok": res is True or res == "true" or res == 1, "raw": res}).encode(), cache=False)
         if path == "/api/deezer/me":
             tok = deezer_token()
             if not tok:

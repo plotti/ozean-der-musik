@@ -900,8 +900,8 @@ async function dzInit() {
   if (!me || me.error === 'deezer mode off' || me.error === 'bad key') { console.warn('Deezer-Modus nicht aktiv', me); return; }
   $('hearts-btn').hidden = false; $('hearts').hidden = false;
   dz.loggedIn = !!me.logged_in;
-  $('hearts-status').textContent = dz.loggedIn ? 'verbunden als ' + (me.name || '') : 'nicht verbunden';
-  $('hearts-login').hidden = dz.loggedIn;
+  $('hearts-status').textContent = dz.loggedIn ? 'verbunden als ' + (me.name || '') : (me.error ? String(me.error) : 'nicht verbunden');
+  $('hearts-login').hidden = dz.loggedIn || /arl/i.test(me.error || '');
   if (dz.loggedIn) dzLoadLoved();
 }
 async function dzLoadLoved(refresh = false) {
