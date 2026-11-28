@@ -63,6 +63,9 @@ Wert des Cookies `arl` kopieren. Nie weitergeben, er ist ein Vollzugriff auf das
     python3 build_index.py                      # einmalig: Index aller Künstlernamen (braucht den vollen Cache)
     DEEZER_ARL=… DEEZER_KEY=meinschluessel python3 server.py
 
+Oder den Cookie-Wert in die Datei `data/deezer_arl.txt` schreiben (nur der Wert, eine Zeile). Dann reicht
+`python3 server.py`, der Schlüssel ist in dem Fall `geheim`.
+
 **B: Eigene Deezer-App (OAuth)**, falls Deezer die Registrierung wieder öffnet: App unter
 https://developers.deezer.com/myapps anlegen, Redirect-URL `http://127.0.0.1:8871/deezer/callback`, dann
 `DEEZER_APP_ID=… DEEZER_APP_SECRET=… DEEZER_KEY=… python3 server.py` und im Panel „Mit Deezer verbinden".

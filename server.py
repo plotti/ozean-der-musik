@@ -29,10 +29,13 @@ _deezer = {}          # id -> (preview_url, fetched_at)
 # Schlüssel als Header X-Deezer-Key; ohne gültigen Schlüssel sind alle Deezer-Routen gesperrt.
 DEEZER_APP_ID = os.environ.get("DEEZER_APP_ID", "")
 DEEZER_APP_SECRET = os.environ.get("DEEZER_APP_SECRET", "")
-DEEZER_KEY = os.environ.get("DEEZER_KEY", "")
+DEEZER_KEY = os.environ.get("DEEZER_KEY", "") or ("geheim" if os.path.exists(os.path.join(DATA, "deezer_arl.txt")) else "")
 DEEZER_TOKEN_FILE = os.path.join(DATA, "deezer_token.json")
 # Alternative ohne Deezer-App: das Cookie "arl" der eigenen eingeloggten Deezer-Sitzung (inoffizielle Web-API)
+DEEZER_ARL_FILE = os.path.join(DATA, "deezer_arl.txt")       # Alternative zur Umgebungsvariable: Cookie-Wert in dieser Datei
 DEEZER_ARL = os.environ.get("DEEZER_ARL", "").strip()
+if not DEEZER_ARL and os.path.exists(DEEZER_ARL_FILE):
+    DEEZER_ARL = open(DEEZER_ARL_FILE).read().strip()
 _gw = {"token": "", "sid": "", "user": None, "t": 0}
 ARTIST_INDEX_JSON = os.path.join(DATA, "artist_index.json")
 _artist_index = None

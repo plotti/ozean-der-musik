@@ -3,3 +3,4 @@ data/
 blog/
 __pycache__/
 .DS_Store
+data/deezer_arl.txt
