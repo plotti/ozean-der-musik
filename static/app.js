@@ -95,7 +95,7 @@ function viewRect(mode) {
 function viewCenter(mode) { const r = viewRect(mode); return [r.x + r.w / 2, r.y + r.h / 2]; }
 function maxK() { return state.mode === 'artists' ? 10 : 7; }
 function minK() {
-  if (state.mode === 'artists') return artistsFitCam(state.scene).k * 0.7;
+  if (state.mode === 'artists') return artistsFitCam(state.scene).k * 0.85;
   return fitWidthK() * 0.5;
 }
 function fitWidthK() { return (viewRect('map').w - 40) / MAP.w; }
@@ -106,13 +106,16 @@ function initialCam() {
 }
 /** Kamera auf die Karte begrenzen (etwas Rand erlaubt) */
 function clampCam(cam) {
-  if (state.mode !== 'map') return cam;
-  const vr = viewRect('map'), m = 120;
+  // Grenzen: die Karte bzw. das Rechteck, in dem die Künstler tatsächlich liegen
+  let bx0 = 0, by0 = 0, bx1 = MAP.w, by1 = MAP.h, m = 120;
+  if (state.mode === 'artists') { if (!state.scene) return cam; const b = state.scene.bbox; bx0 = b.x0; by0 = b.y0; bx1 = b.x1; by1 = b.y1; m = 60; }
+  const vr = viewRect(state.mode);
   const [x0, y0] = s2w(cam, vr.x, vr.y), [x1, y1] = s2w(cam, vr.x + vr.w, vr.y + vr.h);
   let dx = 0, dy = 0;
-  if (x1 - x0 >= MAP.w + 2 * m) dx = (MAP.w / 2) - (x0 + x1) / 2;
-  else if (x0 < -m) dx = -m - x0; else if (x1 > MAP.w + m) dx = MAP.w + m - x1;
-  if (y0 < -m) dy = -m - y0; else if (y1 > MAP.h + m) dy = Math.max(MAP.h + m - y1, -m - y0);
+  if (x1 - x0 >= bx1 - bx0 + 2 * m) dx = (bx0 + bx1) / 2 - (x0 + x1) / 2;
+  else if (x0 < bx0 - m) dx = bx0 - m - x0; else if (x1 > bx1 + m) dx = bx1 + m - x1;
+  if (y1 - y0 >= by1 - by0 + 2 * m) dy = (by0 + by1) / 2 - (y0 + y1) / 2;
+  else if (y0 < by0 - m) dy = by0 - m - y0; else if (y1 > by1 + m) dy = by1 + m - y1;
   return { ...cam, x: cam.x + dx, y: cam.y + dy };
 }
 
@@ -377,14 +380,16 @@ function flyTo(target, dur = 650, done) {
   });
 }
 function artistsFitCam(scene) {
-  const fit = fitCam(0, 0, scene.w, scene.h, viewRect('artists'), 30);
+  const b = scene.bbox, fit = fitCam(b.x0, b.y0, b.x1, b.y1, viewRect('artists'), 30);
   const [vcx, vcy] = viewCenter('artists');
-  return camAt(scene.w / 2, scene.h / 2, Math.max(fit.k, 0.8), vcx, vcy);
+  return camAt((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, Math.max(fit.k, 0.8), vcx, vcy);
 }
 function makeArtistScene(genre, data) {
   const items = prepareItems(data.artists.map(a => ({ ...a })));
   for (const it of items) { const f = fav.byName.get(it.n); if (f) { it.fav = f; it.col = FAV_COLOR; } }
-  return { type: 'artists', items, w: data.w || 1538, h: data.h || 936, genre, data };
+  const bbox = items.length ? { x0: Math.min(...items.map(i => i.x)), y0: Math.min(...items.map(i => i.y)), x1: Math.max(...items.map(i => i.x + i.w)), y1: Math.max(...items.map(i => i.y + i.h)) }
+    : { x0: 0, y0: 0, x1: data.w || 1538, y1: data.h || 936 };
+  return { type: 'artists', items, w: data.w || 1538, h: data.h || 936, genre, data, bbox };
 }
 
 // ---- Daten ----
