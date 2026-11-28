@@ -127,6 +127,7 @@ body.card-open #chips { padding-left: 440px; }
   transition: transform .4s cubic-bezier(.2,.8,.2,1), visibility 0s linear .4s, bottom .35s;
 }
 #card.show { transform: translate(-50%, 0); visibility: visible; transition-delay: 0s; }
+@media (min-width: 701px) { body.hearts-open #card:not(.chips-open) { left: calc(50% + 170px); width: min(720px, calc(100vw - 364px)); } body.hearts-open #card.chips-open { left: 356px; } body.hearts-open.card-open #chips { padding-left: 780px; } }
 #card.chips-open { left: 16px; transform: translate(0, 140%); width: 410px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 7; padding: 8px 12px; }
 #card.chips-open.show { transform: translate(0, 0); }
 #card.chips-open #card-play { width: 52px; height: 52px; }

@@ -969,7 +969,7 @@ function dzJump(track, g) {
 }
 function dzTogglePanel(open) {
   dz.open = open === undefined ? !dz.open : open;
-  $('hearts').classList.toggle('show', dz.open); $('hearts-btn').classList.toggle('on', dz.open);
+  $('hearts').classList.toggle('show', dz.open); $('hearts-btn').classList.toggle('on', dz.open); document.body.classList.toggle('hearts-open', dz.open);
   state.dirty = true;
 }
 /** Herz-Knopf auf der Karte: Beispielsong des gewählten Genres/Artists bei Deezer suchen und herzen */
