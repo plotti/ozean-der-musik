@@ -177,6 +177,7 @@ function drawItems(items, cam, alpha = 1, opts = {}) {
       if (opts.tapDim) a *= 0.55 + 0.45 * smooth(TAP_FONT - 4, TAP_FONT, px);
       ctx.globalAlpha = alpha * a; ctx.fillStyle = it.col;
       ctx.fillText(it.n, sx, sy);
+      if (it.fav && px >= 9) { ctx.font = `${px * 0.7}px ${fontFamily()}`; ctx.fillText('♥', sx + sw + px * 0.25, sy + px * 0.15); lastFont = ''; }
     }
     vis.push({ it, sx, sy, sw, sh, cx, cy, px });
   }
@@ -263,7 +264,7 @@ function render(now) {
     drawSceneBackdrop(state.scene, state.cam, 1);
     lastVis = drawItems(state.scene.items, state.cam, 1, { tapDim: true });
   }
-  if (state.mode === 'artists' && state.scene.exampleItem && !(state.selected && state.selected.item === state.scene.exampleItem)) {
+  if (state.mode === 'artists' && state.scene.exampleItem && !(state.selected && state.selected.scene === state.scene)) {
     const v = lastVis.find(v => v.it === state.scene.exampleItem); if (v) drawHighlight(v, '#ffffff');
   }
   if (state.hover) { const v = lastVis.find(v => v.it === state.hover); if (v) drawHighlight(v, v.it.col); }
