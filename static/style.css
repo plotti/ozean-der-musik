@@ -81,7 +81,6 @@ button { font: inherit; color: var(--fg); cursor: pointer; user-select: none; -w
 #card-open { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); color: var(--fg); font-size: 15px; text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }
 #card-open:active { background: rgba(255,255,255,0.18); }
 #card-open[hidden] { display: none; }
-#card.chips-open #card-open { padding: 0 10px; font-size: 13px; height: 34px; }
 #card-heart { flex: none; width: var(--tap); height: var(--tap); border-radius: 50%; border: 1px solid rgba(255,143,177,0.5); background: rgba(255,143,177,0.12); color: #ff8fb1; font-size: 24px; transition: transform .12s; }
 #card-heart:active { transform: scale(0.92); }
 #card-heart::after { content: "+"; font-size: 15px; font-weight: 700; vertical-align: top; margin-left: 1px; }
@@ -123,7 +122,7 @@ body.chips-open #search-btn, body.chips-open #searchbox { display: none; }
 
 /* Hinweiszeile */
 #hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); color: var(--muted); font-size: 15px; pointer-events: none; z-index: 5; transition: opacity .3s, bottom .35s; padding: 8px 16px; border-radius: 18px; background: rgba(3,14,30,0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#hint.lifted { bottom: calc(96px + env(safe-area-inset-bottom)); }
+#hint.lifted { bottom: calc(160px + env(safe-area-inset-bottom)); }
 body.card-open #hint, body.chips-open #hint { opacity: 0; }
 
 #credit { position: fixed; left: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 13px; text-decoration: none; padding: 8px 12px; border-radius: 14px; background: rgba(3,14,30,0.6); z-index: 5; opacity: 0; pointer-events: none; transition: opacity .4s; }
@@ -134,14 +133,14 @@ body.hearts-open #credit { left: 356px; }
 
 /* Nachbar-Chips (Künstler-Ebene) */
 #chips {
-  position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center;
-  padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); overflow-x: auto; scrollbar-width: none; white-space: nowrap;
-  background: linear-gradient(to top, rgba(2,10,24,0.96) 60%, transparent); z-index: 6;
+  position: fixed; left: 0; right: 0; bottom: 0; height: calc(150px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center;
+  padding: 80px 20px calc(16px + env(safe-area-inset-bottom)); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap;
+  background: #030c1a; border-top: 1px solid rgba(255,255,255,0.08); z-index: 6;
   transform: translateY(110%); transition: transform .4s cubic-bezier(.2,.8,.2,1);
 }
+body.hearts-open #chips { left: 340px; }
 #chips::-webkit-scrollbar { display: none; }
 #chips.show { transform: translateY(0); }
-body.card-open #chips { padding-left: 550px; }
 #chips .label { color: var(--muted); font-size: 14px; letter-spacing: .1em; text-transform: uppercase; margin-right: 4px; flex: none; }
 .chip {
   flex: none; height: 44px; padding: 0 18px; border-radius: 22px; border: none;
@@ -151,6 +150,19 @@ body.card-open #chips { padding-left: 550px; }
 .chip .sw { width: 9px; height: 9px; border-radius: 50%; flex: none; opacity: .9; }
 .chip.up { background: rgba(127,227,255,0.12); color: var(--aqua); margin-right: 6px; }
 #chips .label { display: none; }
+#card.chips-open { left: 20px; right: 20px; width: auto; max-width: none; transform: translate(0, 220%); bottom: calc(86px + env(safe-area-inset-bottom)); height: 56px; z-index: 7; padding: 0; border: none; box-shadow: none; background: none; backdrop-filter: none; gap: 14px; }
+#card.chips-open.show { transform: translate(0, 0); }
+body.hearts-open #card.chips-open { left: 360px; }
+#card.chips-open #card-close { display: none; }
+#card.chips-open #card-play { width: 48px; height: 48px; font-size: 20px; }
+#card.chips-open #card-name { font-size: 19px; }
+#card.chips-open #card-example { font-size: 14px; }
+#card.chips-open #card-heart, #card.chips-open #card-open { height: 48px; border-radius: 24px; border: none; background: rgba(255,255,255,0.09); color: var(--fg); justify-content: center; }
+#card.chips-open #card-heart { width: 48px; padding: 0; font-size: 21px; }
+#card.chips-open #card-open { padding: 0 18px; font-size: 16px; }
+#card.chips-open #card-heart { color: #ff8fb1; }
+#card.chips-open #card-heart.done { background: #ff8fb1; color: #2a0a14; }
+#card.chips-open #card-bar { left: 62px; right: 0; bottom: -8px; }
 #chips .sep { flex: none; width: 1px; height: 28px; background: rgba(255,255,255,0.15); margin-right: 6px; }
 
 /* Auswahl-Karte */
@@ -162,18 +174,7 @@ body.card-open #chips { padding-left: 550px; }
   transition: transform .4s cubic-bezier(.2,.8,.2,1), visibility 0s linear .4s, bottom .35s;
 }
 #card.show { transform: translate(-50%, 0); visibility: visible; transition-delay: 0s; }
-@media (min-width: 701px) { body.hearts-open #card:not(.chips-open) { left: calc(50% + 170px); width: min(720px, calc(100vw - 364px)); } body.hearts-open #card.chips-open { left: 356px; } body.hearts-open.card-open #chips { padding-left: 890px; } }
-#card.chips-open { left: 16px; transform: translate(0, 140%); width: 520px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 7; padding: 6px 10px; border: none; box-shadow: none; background: rgba(255,255,255,0.05); backdrop-filter: none; gap: 10px; }
-#card.chips-open #card-close { display: none; }
-#card.chips-open #card-heart, #card.chips-open #card-open { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 20px; border: none; background: rgba(255,255,255,0.08); color: var(--fg); justify-content: center; }
-#card.chips-open #card-heart { color: #ff8fb1; }
-#card.chips-open #card-heart.done { background: #ff8fb1; color: #2a0a14; }
-#card.chips-open #card-open { font-size: 18px; }
-#card.chips-open #card-bar { left: 70px; right: 14px; }
-#card.chips-open.show { transform: translate(0, 0); }
-#card.chips-open #card-play { width: 44px; height: 44px; font-size: 18px; }
-#card.chips-open #card-name { font-size: 18px; }
-#card.chips-open #card-example { font-size: 13px; }
+@media (min-width: 701px) { body.hearts-open #card:not(.chips-open) { left: calc(50% + 170px); width: min(720px, calc(100vw - 364px)); } }
 #card-play {
   flex: none; width: 60px; height: 60px; border-radius: 50%; border: none; background: #fff; color: #111; font-size: 24px;
   display: flex; align-items: center; justify-content: center; transition: transform .12s;
@@ -195,11 +196,6 @@ body.card-open #chips { padding-left: 550px; }
 #card-close:active { background: rgba(255,255,255,0.12); }
 #card-bar { position: absolute; left: 22px; right: 22px; bottom: 5px; height: 3px; background: rgba(255,255,255,0.1); border-radius: 2px; }
 #card-prog { height: 100%; width: 0; background: var(--accent); border-radius: 2px; }
-@media (max-width: 760px) {
-  body.card-open #chips { padding-left: 16px; }
-  #card.chips-open { left: 50%; width: min(720px, calc(100vw - 24px)); transform: translate(-50%, 140%); bottom: calc(92px + env(safe-area-inset-bottom)); }
-  #card.chips-open.show { transform: translate(-50%, 0); }
-}
 @media (max-width: 560px) {
   #card { flex-wrap: wrap; }
   #card-dive { flex: 1; order: 5; }

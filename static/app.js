@@ -89,7 +89,7 @@ function fitCam(wx0, wy0, wx1, wy1, rect, pad = 0) {
 }
 function camAt(wx, wy, k, sx, sy) { return { x: wx - (sx - W / 2) / k, y: wy - (sy - H / 2) / k, k }; }
 function viewRect(mode) {
-  const bottom = mode === 'artists' ? 96 : 40, left = dz.open && W > 700 ? 340 : 0, right = mode === 'map' && W > 700 ? INDEX_W : 0;
+  const bottom = mode === 'artists' ? 160 : 40, left = dz.open && W > 700 ? 340 : 0, right = mode === 'map' && W > 700 ? INDEX_W : 0;
   return { x: left, y: TOPBAR, w: W - left - right, h: H - TOPBAR - bottom };
 }
 function viewCenter(mode) { const r = viewRect(mode); return [r.x + r.w / 2, r.y + r.h / 2]; }
@@ -105,11 +105,11 @@ function initialCam() {
   return camAt(MAP.w / 2, 0, k, vr.x + vr.w / 2, vr.y + 20);
 }
 /** Kamera auf die Karte begrenzen (etwas Rand erlaubt) */
-function clampCam(cam) {
+function clampCam(cam, mode = state.mode) {
   // Grenzen: die Karte bzw. das Rechteck, in dem die Künstler tatsächlich liegen
   let bx0 = 0, by0 = 0, bx1 = MAP.w, by1 = MAP.h, m = 120;
-  if (state.mode === 'artists') { if (!state.scene) return cam; const b = state.scene.bbox; bx0 = b.x0; by0 = b.y0; bx1 = b.x1; by1 = b.y1; m = 60; }
-  const vr = viewRect(state.mode);
+  if (mode === 'artists') { if (!state.scene) return cam; const b = state.scene.bbox; bx0 = b.x0; by0 = b.y0; bx1 = b.x1; by1 = b.y1; m = 60; }
+  const vr = viewRect(mode);
   const [x0, y0] = s2w(cam, vr.x, vr.y), [x1, y1] = s2w(cam, vr.x + vr.w, vr.y + vr.h);
   let dx = 0, dy = 0;
   if (x1 - x0 >= bx1 - bx0 + 2 * m) dx = (bx0 + bx1) / 2 - (x0 + x1) / 2;
@@ -446,7 +446,7 @@ function goBack() {
   // Auftauchen: immer zur Karte, zentriert auf das Genre, in dem man gerade ist (auch nach Nachbar-Sprüngen)
   const g = state.scene.genre, [vcx, vcy] = viewCenter('map');
   state.stack = [];
-  transSurface(clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy)), () => select(g, false));
+  transSurface(clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy), 'map'), () => select(g, false));
 }
 function goToStackIndex() { goBack(); }
 function flyToGenre(genre) {
@@ -454,8 +454,8 @@ function flyToGenre(genre) {
   const [vcx, vcy] = viewCenter('map');
   const target = camAt(genre.cx, genre.cy, K_JUMP, vcx, vcy);
   const after = () => select(genre, false);
-  if (state.mode === 'map') flyTo(clampCam(target), 900, after);
-  else transSurface(clampCam(target), after);
+  if (state.mode === 'map') flyTo(clampCam(target, 'map'), 900, after);
+  else transSurface(clampCam(target, 'map'), after);
 }
 /** Zoom an einen Bildschirmpunkt: so weit, dass Wörter dort antippbar werden */
 function zoomInAt(sx, sy) {
@@ -565,7 +565,7 @@ function updateOpenLink() {
   // Vollständig abspielen geht nur in Deezer selbst: Link auf den aktuellen Titel (App oder Web, dort angemeldet)
   const a = $('card-open'), pl = state.playlist, item = state.selected && state.selected.item;
   const id = pl && pl.songs[pl.idx] && pl.songs[pl.idx].id;
-  a.textContent = state.mode === 'artists' ? '↗' : 'Deezer ↗';
+  a.textContent = 'Deezer ↗';
   if (id) { a.href = 'https://www.deezer.com/track/' + id; a.hidden = false; return; }
   a.hidden = true;
   // Beispielsong eines Genres/Künstlers: Titel bei Deezer suchen und verlinken (nur im Deezer-Modus)
@@ -899,6 +899,7 @@ async function dzInit() {
     : (me.error ? String(me.error) : 'nicht verbunden');
   $('hearts-login').hidden = dz.loggedIn || /arl/i.test(me.error || '');
   if (dz.loggedIn) { dzLoadLoved(); dzTogglePanel(true); }
+  if (state.selected) { updateHeartButton(); updateOpenLink(); }
 }
 async function dzLoadLoved(refresh = false) {
   $('hearts-status').textContent = 'lade Herzen …';
@@ -952,7 +953,7 @@ function dzJump(track, g) {
   const entry = fav.byName.get(track.a) || [...fav.byName.values()].find(a => a.name === track.a);
   const after = () => { if (entry && entry.item) { select(entry.item, false); } else select(g, false); };
   const [vcx, vcy] = viewCenter('map');
-  const target = clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy));
+  const target = clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy), 'map');
   if (state.mode === 'map') flyTo(target, 900, after);
   else transSurface(target, after);
   if (W <= 700) dzTogglePanel(false);
@@ -1029,7 +1030,7 @@ async function init() {
   if (hashMatch && genres.bySlug.has(hashMatch[1])) {
     const g = genres.bySlug.get(hashMatch[1]);
     const k = 26 / (BASE_FONT * g.z / 100), [vcx, vcy] = viewCenter('map');
-    state.cam = clampCam(camAt(g.cx, g.cy, k, vcx, vcy));
+    state.cam = clampCam(camAt(g.cx, g.cy, k, vcx, vcy), 'map');
     state.stack.push({ mode: 'map', cam: { ...state.cam }, scene: null, label: 'Ozean', genre: g });
     select(g, false);
     transDive(g, loadGenre(g.s).catch(() => emptyScene()));
