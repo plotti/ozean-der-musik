@@ -66,6 +66,10 @@ Wert des Cookies `arl` kopieren. Nie weitergeben, er ist ein Vollzugriff auf das
 Oder den Cookie-Wert in die Datei `data/deezer_arl.txt` schreiben (nur der Wert, eine Zeile). Dann reicht
 `python3 server.py`, der Schlüssel ist in dem Fall `geheim`.
 
+Deezer-Family: Den Namen oder die ID des gewünschten Profils in `data/deezer_profile.txt` schreiben (oder
+`DEEZER_PROFILE=…`). Der Server findet das Profil unter den Familienprofilen und führt die Sitzung über das
+Cookie `account_id` als dieses Profil, Lesen und Herzen setzen gehen dann für genau dieses Profil.
+
 **B: Eigene Deezer-App (OAuth)**, falls Deezer die Registrierung wieder öffnet: App unter
 https://developers.deezer.com/myapps anlegen, Redirect-URL `http://127.0.0.1:8871/deezer/callback`, dann
 `DEEZER_APP_ID=… DEEZER_APP_SECRET=… DEEZER_KEY=… python3 server.py` und im Panel „Mit Deezer verbinden".
