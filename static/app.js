@@ -256,12 +256,15 @@ function drawGrid(alpha = 1, skipTile = -1) {
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     ctx.font = `600 14px ${fontFamily()}`;
     const maxW = t.w - 24;
+    // gestaffelt wie auf der Karte: links oben, Mitte, rechts unten
+    const aligns = ['left', 'center', 'right'], xs = [t.x + 12, t.x + t.w / 2, t.x + t.w - 12];
     b.thirds.forEach((g, j) => {
       let name = g.n;
       while (ctx.measureText(name).width > maxW && name.length > 4) name = name.slice(0, -2).trimEnd() + '…';
-      ctx.fillStyle = g.col; ctx.globalAlpha = alpha * (j === 1 ? 1 : 0.85);
-      ctx.fillText(name, t.x + 12, t.y + t.h - 50 + j * 19);
+      ctx.textAlign = aligns[j]; ctx.fillStyle = g.col; ctx.globalAlpha = alpha;
+      ctx.fillText(name, xs[j], t.y + t.h - 50 + j * 19);
     });
+    ctx.textAlign = 'left';
     ctx.restore();
   }
 }
