@@ -543,7 +543,7 @@ function updateChips() {
   const g = state.scene.genre, data = state.scene.data;
   const up = document.createElement('button'); up.className = 'chip up'; up.textContent = '↑ Auftauchen';
   up.onclick = goBack; el.appendChild(up);
-  const lab = document.createElement('span'); lab.className = 'label'; lab.textContent = 'Nachbarn'; el.appendChild(lab);
+  const sep = document.createElement('span'); sep.className = 'sep'; el.appendChild(sep);
   for (const it of (data.nearby && data.nearby.items) || []) {
     const target = genres.bySlug.get(it.s);
     if (!target || target === g) continue;
@@ -565,6 +565,7 @@ function updateOpenLink() {
   // Vollständig abspielen geht nur in Deezer selbst: Link auf den aktuellen Titel (App oder Web, dort angemeldet)
   const a = $('card-open'), pl = state.playlist, item = state.selected && state.selected.item;
   const id = pl && pl.songs[pl.idx] && pl.songs[pl.idx].id;
+  a.textContent = state.mode === 'artists' ? '↗' : 'Deezer ↗';
   if (id) { a.href = 'https://www.deezer.com/track/' + id; a.hidden = false; return; }
   a.hidden = true;
   // Beispielsong eines Genres/Künstlers: Titel bei Deezer suchen und verlinken (nur im Deezer-Modus)

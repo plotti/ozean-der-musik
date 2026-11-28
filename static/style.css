@@ -141,15 +141,17 @@ body.hearts-open #credit { left: 356px; }
 }
 #chips::-webkit-scrollbar { display: none; }
 #chips.show { transform: translateY(0); }
-body.card-open #chips { padding-left: 560px; }
+body.card-open #chips { padding-left: 550px; }
 #chips .label { color: var(--muted); font-size: 14px; letter-spacing: .1em; text-transform: uppercase; margin-right: 4px; flex: none; }
 .chip {
-  flex: none; height: var(--tap); padding: 0 20px; border-radius: 26px; border: 1px solid rgba(255,255,255,0.14);
-  background: rgba(255,255,255,0.07); display: inline-flex; align-items: center; gap: 10px; font-size: 18px; transition: transform .12s, background .12s;
+  flex: none; height: 44px; padding: 0 18px; border-radius: 22px; border: none;
+  background: rgba(255,255,255,0.07); display: inline-flex; align-items: center; gap: 9px; font-size: 16px; transition: transform .12s, background .12s;
 }
 .chip:active { transform: scale(0.95); background: rgba(255,255,255,0.18); }
-.chip .sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-.chip.up { background: rgba(127,227,255,0.12); border-color: rgba(127,227,255,0.5); color: var(--aqua); }
+.chip .sw { width: 9px; height: 9px; border-radius: 50%; flex: none; opacity: .9; }
+.chip.up { background: rgba(127,227,255,0.12); color: var(--aqua); margin-right: 6px; }
+#chips .label { display: none; }
+#chips .sep { flex: none; width: 1px; height: 28px; background: rgba(255,255,255,0.15); margin-right: 6px; }
 
 /* Auswahl-Karte */
 #card {
@@ -160,12 +162,18 @@ body.card-open #chips { padding-left: 560px; }
   transition: transform .4s cubic-bezier(.2,.8,.2,1), visibility 0s linear .4s, bottom .35s;
 }
 #card.show { transform: translate(-50%, 0); visibility: visible; transition-delay: 0s; }
-@media (min-width: 701px) { body.hearts-open #card:not(.chips-open) { left: calc(50% + 170px); width: min(720px, calc(100vw - 364px)); } body.hearts-open #card.chips-open { left: 356px; } body.hearts-open.card-open #chips { padding-left: 900px; } }
-#card.chips-open { left: 16px; transform: translate(0, 140%); width: 530px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 7; padding: 8px 12px; }
+@media (min-width: 701px) { body.hearts-open #card:not(.chips-open) { left: calc(50% + 170px); width: min(720px, calc(100vw - 364px)); } body.hearts-open #card.chips-open { left: 356px; } body.hearts-open.card-open #chips { padding-left: 890px; } }
+#card.chips-open { left: 16px; transform: translate(0, 140%); width: 520px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 7; padding: 6px 10px; border: none; box-shadow: none; background: rgba(255,255,255,0.05); backdrop-filter: none; gap: 10px; }
+#card.chips-open #card-close { display: none; }
+#card.chips-open #card-heart, #card.chips-open #card-open { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 20px; border: none; background: rgba(255,255,255,0.08); color: var(--fg); justify-content: center; }
+#card.chips-open #card-heart { color: #ff8fb1; }
+#card.chips-open #card-heart.done { background: #ff8fb1; color: #2a0a14; }
+#card.chips-open #card-open { font-size: 18px; }
+#card.chips-open #card-bar { left: 70px; right: 14px; }
 #card.chips-open.show { transform: translate(0, 0); }
-#card.chips-open #card-play { width: 52px; height: 52px; }
-#card.chips-open #card-name { font-size: 20px; }
-#card.chips-open #card-close { width: 36px; height: 36px; }
+#card.chips-open #card-play { width: 44px; height: 44px; font-size: 18px; }
+#card.chips-open #card-name { font-size: 18px; }
+#card.chips-open #card-example { font-size: 13px; }
 #card-play {
   flex: none; width: 60px; height: 60px; border-radius: 50%; border: none; background: #fff; color: #111; font-size: 24px;
   display: flex; align-items: center; justify-content: center; transition: transform .12s;
