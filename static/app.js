@@ -560,8 +560,16 @@ function updateHash() {
 }
 
 // ---- Auswahl & Wiedergabe ----
-function favSongs(entry) { return entry.songs.filter(s => s.id).map(s => ({ t: s.t, url: '/api/deezer/' + s.id + '.mp3' })); }
+function favSongs(entry) { return entry.songs.filter(s => s.id).map(s => ({ t: s.t, id: s.id, url: '/api/deezer/' + s.id + '.mp3' })); }
+function updateOpenLink() {
+  // Vollständig abspielen geht nur in Deezer selbst: Link auf den aktuellen Titel (App oder Web, dort angemeldet)
+  const a = $('card-open'), pl = state.playlist;
+  const id = pl && pl.songs[pl.idx] && pl.songs[pl.idx].id;
+  if (!id) { a.hidden = true; return; }
+  a.href = 'https://www.deezer.com/track/' + id; a.hidden = false;
+}
 function updateCardText() {
+  updateOpenLink();
   const item = state.selected.item;
   $('card-name').textContent = item.n; $('card-name').style.color = item.col;
   if (state.playlist) {
@@ -586,7 +594,7 @@ function select(item, autoplay = true) {
 function clearSelection() {
   stopPlayback();
   state.selected = null;
-  $('card').classList.remove('show'); document.body.classList.remove('card-open');
+  $('card').classList.remove('show'); document.body.classList.remove('card-open'); $('card-open').hidden = true;
   state.dirty = true;
 }
 function play(item) {
@@ -964,6 +972,7 @@ async function dzLoveCurrent() {
   if (res && res.ok) {
     b.classList.add('done'); b.title = `Gespeichert: ${hit.a} – ${hit.t}`;
     $('card-example').textContent = (res.already ? '♥ schon in deinen Herzen: ' : '♥ gespeichert: ') + `${hit.a} – ${hit.t}`;
+    $('card-open').href = 'https://www.deezer.com/track/' + hit.id; $('card-open').hidden = false;
     if (res.already) return;
     dz.tracks.unshift({ id: hit.id, t: hit.t, a: hit.a, s: null }); dzRenderList();
     dzFetch('/api/locate?names=' + encodeURIComponent(hit.a)).then(loc => { const l = loc[hit.a]; if (l) { dz.tracks[0].s = l[0]; dz.byName = new Map(); for (const t of dz.tracks) { if (!dz.byName.has(t.a)) dz.byName.set(t.a, []); dz.byName.get(t.a).push(t); } dzMergeIntoFavorites(); dzRenderList(); } }).catch(() => {});

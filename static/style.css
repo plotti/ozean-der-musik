@@ -78,6 +78,10 @@ button { font: inherit; color: var(--fg); cursor: pointer; user-select: none; -w
 #hearts-list li .a { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hearts-list li .a i { font-style: normal; color: #ff8fb1; }
 #hearts-list li.nowhere { opacity: .45; }
+#card-open { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); color: var(--fg); font-size: 15px; text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }
+#card-open:active { background: rgba(255,255,255,0.18); }
+#card-open[hidden] { display: none; }
+#card.chips-open #card-open { padding: 0 10px; font-size: 13px; height: 34px; }
 #card-heart { flex: none; width: var(--tap); height: var(--tap); border-radius: 50%; border: 1px solid rgba(255,143,177,0.5); background: rgba(255,143,177,0.12); color: #ff8fb1; font-size: 24px; transition: transform .12s; }
 #card-heart:active { transform: scale(0.92); }
 #card-heart::after { content: "+"; font-size: 15px; font-weight: 700; vertical-align: top; margin-left: 1px; }
