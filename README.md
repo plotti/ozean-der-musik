@@ -25,12 +25,14 @@ Grundregel: Tippen ist nie falsch. Alle Bedienelemente sind fingergross, Tastatu
 Die drei Ebenen sind drei Tiefen: Oberfläche (hell, Lichtstrahlen), Mittelwasser, Tiefsee. Im Hintergrund ziehen
 Fischschwärme vorbei, Blasen steigen auf; Ab- und Auftauchen sind ein Blasenstrom.
 
-1. **Oberfläche** – die Karte ist in 12 Regionen geteilt (oben elektrisch, unten akustisch). Jede Kachel zeigt ihre
-   Region als Punktwolke mit den prominentesten Genres. Tipp auf eine Kachel öffnet sie.
-2. **Genre-Karte** – Wörter, die gross genug für einen Finger sind, leuchten; kleine sind gedimmt.
+1. **Ozean** – die ganze Karte zum Scrollen, wie auf der Originalseite, oben elektrisch, unten akustisch.
+   Rechts eine Leiste mit 32 Hauptgenres: Tipp darauf fliegt an die Stelle und wählt das Genre aus. Der
+   Eintrag, der gerade im Bild ist, bleibt markiert. Oben zeigt eine Leiste, was links, in der Mitte und
+   rechts der aktuellen Höhe liegt.
+2. **Genre antippen** – Wörter, die gross genug für einen Finger sind, leuchten; kleine sind gedimmt.
    Tipp auf ein leuchtendes Wort: es spielt sofort, unten erscheint eine Karte mit Beispielsong und dem Knopf
    **Abtauchen**. Tipp irgendwo sonst: die Karte kommt an dieser Stelle näher, bis die Wörter antippbar sind.
-   Wischen verschiebt, Pinch zoomt. Weit herauszoomen führt zur Übersicht zurück.
+   Wischen verschiebt, Pinch zoomt, Scrollrad scrollt (mit Ctrl zoomt es).
 3. **Künstler-Universum** – gleiches Prinzip mit den Künstlern des Genres. Die Musik läuft durch den Warp weiter.
    Unten eine wischbare Reihe mit den Nachbar-Genres; **Auftauchen** geht eine Ebene hoch.
 

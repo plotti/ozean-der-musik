@@ -84,32 +84,39 @@ button { font: inherit; color: var(--fg); cursor: pointer; user-select: none; -w
 #card-heart.busy { opacity: .5; }
 #card-heart[hidden] { display: none; }
 
-/* Achsen-Hinweis in der Übersicht */
-#axis { position: fixed; right: 14px; top: 80px; bottom: 60px; width: 0; pointer-events: none; color: var(--muted); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; opacity: 0; transition: opacity .4s; }
-#axis.show { opacity: 1; }
-#axis span { position: absolute; right: 0; white-space: nowrap; writing-mode: vertical-rl; }
-#axis .top { top: 0; }
-#axis .bottom { bottom: 0; }
+/* Genre-Leiste rechts: 32 Hauptgenres */
+#index { position: fixed; right: 0; top: 68px; bottom: 0; width: 200px; display: flex; flex-direction: column; z-index: 6;
+  background: linear-gradient(to left, rgba(3,14,30,0.92), rgba(3,14,30,0.75)); border-left: 1px solid rgba(255,255,255,0.08); backdrop-filter: blur(8px);
+  transform: translateX(100%); transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+#index.show { transform: translateX(0); }
+#index .head, #index .foot { flex: none; padding: 10px 16px; color: var(--muted); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+#index .foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+#index-list { list-style: none; margin: 0; padding: 0 8px; overflow: auto; flex: 1; scrollbar-width: none; }
+#index-list::-webkit-scrollbar { display: none; }
+#index-list li { min-height: 42px; display: flex; align-items: center; padding: 0 12px; border-radius: 10px; font-size: 17px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s; }
+#index-list li:active { background: rgba(255,255,255,0.14); }
+#index-list li.active { background: rgba(255,255,255,0.1); box-shadow: inset 3px 0 0 currentColor; }
+@media (max-width: 700px) { #index { width: 150px; } #index-list li { font-size: 15px; } }
 
 /* Orientierungsleiste unter der Kopfzeile: links / Mitte / rechts der Karte */
-#orient { position: fixed; top: 70px; left: 0; right: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 24px; pointer-events: none; z-index: 5; color: var(--muted); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; text-shadow: 0 1px 6px rgba(3,14,30,0.9); opacity: 0; transition: opacity .4s; }
+#orient { position: fixed; top: 70px; left: 0; right: 200px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 24px; pointer-events: none; z-index: 5; color: var(--muted); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; text-shadow: 0 1px 6px rgba(3,14,30,0.9); opacity: 0; transition: opacity .4s; }
 #orient.show { opacity: 1; }
 #orient span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32%; }
 #orient .l::before { content: "← "; opacity: .6; }
 #orient .r::after { content: " →"; opacity: .6; }
 #orient .c { text-align: center; }
 body.hearts-open #orient { left: 340px; }
-body.chips-open #axis { bottom: 112px; }
 
 /* Hinweiszeile */
 #hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); color: var(--muted); font-size: 15px; pointer-events: none; z-index: 5; transition: opacity .3s, bottom .35s; padding: 8px 16px; border-radius: 18px; background: rgba(3,14,30,0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hint.lifted { bottom: calc(96px + env(safe-area-inset-bottom)); }
 body.card-open #hint, body.chips-open #hint { opacity: 0; }
 
-#credit { position: fixed; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 13px; text-decoration: none; padding: 8px 12px; border-radius: 14px; background: rgba(3,14,30,0.6); z-index: 5; opacity: 0; pointer-events: none; transition: opacity .4s; }
+#credit { position: fixed; left: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 13px; text-decoration: none; padding: 8px 12px; border-radius: 14px; background: rgba(3,14,30,0.6); z-index: 5; opacity: 0; pointer-events: none; transition: opacity .4s; }
 #credit.show { opacity: 1; pointer-events: auto; }
 #credit:hover { color: var(--fg); }
-@media (max-width: 760px) { #credit { right: 8px; bottom: calc(52px + env(safe-area-inset-bottom)); } }
+body.hearts-open #credit { left: 356px; }
+@media (max-width: 760px) { #credit { left: 8px; bottom: calc(52px + env(safe-area-inset-bottom)); } }
 
 /* Nachbar-Chips (Künstler-Ebene) */
 #chips {

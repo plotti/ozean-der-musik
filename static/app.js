@@ -9,6 +9,10 @@ const K_READABLE = 8.5 / BASE_FONT;    // Mindest-Zoom beim Öffnen eines Bands
 const TAP_FONT = 15;                   // ab dieser Schriftgrösse (px) ist ein Wort antippbar
 const TAP_RADIUS = 36;                 // Toleranz um ein Wort herum (px)
 const N_BANDS = 12;
+const INDEX_W = 200;                   // Breite der Genre-Leiste rechts
+const MAIN_GENRES = ['techno', 'house', 'drum and bass', 'trance', 'edm', 'reggaeton', 'schlager', 'dance pop', 'pop', 'k-pop', 'trap', 'rap', 'r&b',
+  'latin pop', 'hip hop', 'reggae', 'punk', 'metal', 'german hip hop', 'indie rock', 'hard rock', 'rock', 'country', 'classic rock', 'kindermusik',
+  'singer-songwriter', 'folk', 'hoerspiel', 'soul', 'blues', 'jazz', 'classical'];
 const TOPBAR = 68;
 const FAV_COLOR = '#ff8fb1';          // Farbe der eigenen Lieder
 
@@ -19,15 +23,14 @@ const audio = $('audio');
 
 let W = 0, H = 0, DPR = 1;
 let genres = null, MAP = null;
-let bands = [], gridLayout = null;
+let bands = [], mainGenres = [];
 
 const state = {
-  mode: 'grid',
+  mode: 'map',
   cam: { x: 0, y: 0, k: 1 },
   scene: null,
   stack: [],
   hover: null,                 // nur Maus
-  hoverTile: -1,
   transition: null,
   selected: null,              // {item, scene}  – die Auswahl-Karte
   playing: false,
@@ -85,14 +88,31 @@ function fitCam(wx0, wy0, wx1, wy1, rect, pad = 0) {
 }
 function camAt(wx, wy, k, sx, sy) { return { x: wx - (sx - W / 2) / k, y: wy - (sy - H / 2) / k, k }; }
 function viewRect(mode) {
-  const bottom = mode === 'artists' ? 96 : 40, left = dz.open && W > 700 ? 340 : 0;
-  return { x: left, y: TOPBAR, w: W - left, h: H - TOPBAR - bottom };
+  const bottom = mode === 'artists' ? 96 : 40, left = dz.open && W > 700 ? 340 : 0, right = mode === 'map' && W > 700 ? INDEX_W : 0;
+  return { x: left, y: TOPBAR, w: W - left - right, h: H - TOPBAR - bottom };
 }
 function viewCenter(mode) { const r = viewRect(mode); return [r.x + r.w / 2, r.y + r.h / 2]; }
 function maxK() { return state.mode === 'artists' ? 10 : 7; }
 function minK() {
   if (state.mode === 'artists') return artistsFitCam(state.scene).k * 0.7;
-  return bandFitCam(0).k * 0.55;
+  return fitWidthK() * 0.5;
+}
+function fitWidthK() { return (viewRect('map').w - 40) / MAP.w; }
+/** Startansicht: Kartenbreite einpassen, oben beginnen */
+function initialCam() {
+  const vr = viewRect('map'), k = Math.max(fitWidthK(), K_READABLE);
+  return camAt(MAP.w / 2, 0, k, vr.x + vr.w / 2, vr.y + 20);
+}
+/** Kamera auf die Karte begrenzen (etwas Rand erlaubt) */
+function clampCam(cam) {
+  if (state.mode !== 'map') return cam;
+  const vr = viewRect('map'), m = 120;
+  const [x0, y0] = s2w(cam, vr.x, vr.y), [x1, y1] = s2w(cam, vr.x + vr.w, vr.y + vr.h);
+  let dx = 0, dy = 0;
+  if (x1 - x0 >= MAP.w + 2 * m) dx = (MAP.w / 2) - (x0 + x1) / 2;
+  else if (x0 < -m) dx = -m - x0; else if (x1 > MAP.w + m) dx = MAP.w + m - x1;
+  if (y0 < -m) dy = -m - y0; else if (y1 > MAP.h + m) dy = Math.max(MAP.h + m - y1, -m - y0);
+  return { ...cam, x: cam.x + dx, y: cam.y + dy };
 }
 
 // ---- Bänder & Kacheln ----
@@ -107,25 +127,6 @@ function buildBands() {
     b.thirds = [0, 1, 2].map(i => b.items.filter(it => Math.floor(it.cx / (MAP.w / 3)) === i).sort((p, q) => q.z - p.z)[0]).filter(Boolean);
   }
 }
-function layoutGrid() {
-  const area = { x: 54, y: TOPBAR + 8, w: W - 70, h: H - TOPBAR - 56 };
-  const gap = 12, bw = MAP.w, bh = MAP.h / N_BANDS;
-  let best = null;
-  for (let cols = 1; cols <= N_BANDS; cols++) {
-    const rows = Math.ceil(N_BANDS / cols);
-    const tw = (area.w - gap * (cols - 1)) / cols, th = (area.h - gap * (rows - 1)) / rows;
-    const k = Math.min((tw - 16) / bw, (th - 70) / bh);
-    if (!best || k > best.k) best = { cols, rows, tw, th, k };
-  }
-  const tiles = [];
-  for (let i = 0; i < N_BANDS; i++) {
-    const c = i % best.cols, r = Math.floor(i / best.cols);
-    const x = area.x + c * (best.tw + gap), y = area.y + r * (best.th + gap);
-    tiles.push({ x, y, w: best.tw, h: best.th, k: best.k, cx: x + best.tw / 2, cy: y + (best.th - 62) / 2 + 4 });
-  }
-  gridLayout = { ...best, tiles };
-}
-function tileCam(i) { const t = gridLayout.tiles[i], b = bands[i]; return camAt(MAP.w / 2, (b.y0 + b.y1) / 2, t.k, t.cx, t.cy); }
 function bandFitCam(i) {
   const b = bands[i], vr = viewRect('map');
   const fit = fitCam(0, b.y0, MAP.w, b.y1, vr, 20);
@@ -142,7 +143,7 @@ function resize() {
   for (const [c, x] of [[canvas, ctx], [bgC, bgx], [fxC, fxx]]) {
     c.width = W * DPR; c.height = H * DPR; c.style.width = W + 'px'; c.style.height = H + 'px'; x.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
-  if (MAP) layoutGrid();
+  if (MAP && state.mode === 'map') state.cam = clampCam(state.cam);
   state.dirty = true;
 }
 function drawBackground() { ctx.clearRect(0, 0, W, H); }
@@ -236,38 +237,6 @@ function roundRect(x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
-function drawGrid(alpha = 1, skipTile = -1) {
-  for (let i = 0; i < N_BANDS; i++) {
-    if (i === skipTile) continue;
-    const t = gridLayout.tiles[i], b = bands[i];
-    const hov = state.mode === 'grid' && state.hoverTile === i;
-    ctx.save(); ctx.globalAlpha = alpha;
-    roundRect(t.x, t.y, t.w, t.h, 16);
-    ctx.fillStyle = hov ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.03)'; ctx.fill();
-    ctx.strokeStyle = hov ? 'rgba(255,209,102,0.7)' : 'rgba(255,255,255,0.1)'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.clip();
-    const tc = tileCam(i);
-    drawItems(MAP.items, tc, alpha * 0.22);
-    drawItems(b.items, tc, alpha * (hov ? 1 : 0.85));
-    drawMarkers(tc, alpha * 0.7);
-    ctx.globalAlpha = alpha;
-    // Fuss: drei Zeilen, links / Mitte / rechts des Bands
-    ctx.fillStyle = 'rgba(7,8,15,0.8)'; ctx.fillRect(t.x, t.y + t.h - 62, t.w, 62);
-    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.font = `600 14px ${fontFamily()}`;
-    const maxW = t.w - 24;
-    // gestaffelt wie auf der Karte: links oben, Mitte, rechts unten
-    const aligns = ['left', 'center', 'right'], xs = [t.x + 12, t.x + t.w / 2, t.x + t.w - 12];
-    b.thirds.forEach((g, j) => {
-      let name = g.n;
-      while (ctx.measureText(name).width > maxW && name.length > 4) name = name.slice(0, -2).trimEnd() + '…';
-      ctx.textAlign = aligns[j]; ctx.fillStyle = g.col; ctx.globalAlpha = alpha;
-      ctx.fillText(name, xs[j], t.y + t.h - 50 + j * 19);
-    });
-    ctx.textAlign = 'left';
-    ctx.restore();
-  }
-}
 function makeWarp(color) { ocean.streamColor = color; }
 /** Blasenstrom beim Ab-/Auftauchen: Intensität 0..1, Zentrum, Richtung (+1 abwärts = Blasen rasen nach oben) */
 function drawWarp(p, cx, cy, alpha, dir = 1) { ocean.stream = Math.max(0, alpha); ocean.streamCenter = [cx, cy]; ocean.streamDir = dir; }
@@ -285,8 +254,7 @@ function render(now) {
   const tr = state.transition;
   if (tr) { renderTransition(tr, now); return; }
   lastMarkers = [];
-  if (state.mode === 'grid') drawGrid(1);
-  else if (state.mode === 'map') { lastVis = drawItems(MAP.items, state.cam, 1, { tapDim: true }); drawMarkers(state.cam, 1, true); updateOrientation(); }
+  if (state.mode === 'map') { lastVis = drawItems(MAP.items, state.cam, 1, { tapDim: true }); drawMarkers(state.cam, 1, true); updateOrientation(); }
   else if (state.mode === 'artists' && state.scene) {
     drawSceneBackdrop(state.scene, state.cam, 1);
     lastVis = drawItems(state.scene.items, state.cam, 1, { tapDim: true });
@@ -318,40 +286,6 @@ function startTransition(tr) {
   tr.t0 = tr.started = performance.now();
   state.transition = tr; state.hover = null; state.dirty = true;
   if (tr.depth !== undefined) ocean.target = tr.depth;
-}
-function transGridToMap(band, targetCam, done) {
-  const t0cam = tileCam(band), tile = gridLayout.tiles[band], full = { x: 0, y: 0, w: W, h: H };
-  startTransition({
-    dur: 850,
-    draw(t) {
-      const e = easeInOut(t);
-      drawGrid(1 - smooth(0, 0.5, t), band);
-      const r = { x: lerp(tile.x, full.x, e), y: lerp(tile.y, full.y, e), w: lerp(tile.w, full.w, e), h: lerp(tile.h, full.h, e) };
-      ctx.save(); roundRect(r.x, r.y, r.w, r.h, lerp(16, 0, e)); ctx.clip();
-      ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
-      const cm = lerpCam(t0cam, targetCam, e); drawItems(MAP.items, cm, 1, { tapDim: true }); drawMarkers(cm);
-      ctx.restore();
-    },
-    done() { state.mode = 'map'; state.cam = targetCam; afterModeChange(); done && done(); },
-    depth: 1,
-  });
-}
-function transMapToGrid(done) {
-  const band = bandOfCam(state.cam), cam0 = state.cam, t1cam = tileCam(band), tile = gridLayout.tiles[band], full = { x: 0, y: 0, w: W, h: H };
-  startTransition({
-    dur: 800,
-    draw(t) {
-      const e = easeInOut(t);
-      drawGrid(smooth(0.3, 1, t), band);
-      const r = { x: lerp(full.x, tile.x, e), y: lerp(full.y, tile.y, e), w: lerp(full.w, tile.w, e), h: lerp(full.h, tile.h, e) };
-      ctx.save(); roundRect(r.x, r.y, r.w, r.h, lerp(0, 16, e)); ctx.clip();
-      ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fill();
-      const cm = lerpCam(cam0, t1cam, e); drawItems(MAP.items, cm, 1); drawMarkers(cm);
-      ctx.restore();
-    },
-    done() { state.mode = 'grid'; afterModeChange(); done && done(); },
-    depth: 0,
-  });
 }
 function transDive(genre, loader, done) {
   const cam0 = state.cam, [gsx, gsy] = w2s(cam0, genre.cx, genre.cy);
@@ -480,13 +414,12 @@ const emptyScene = () => ({ artists: [], w: 1538, h: 936, nearby: { items: [] },
 
 // ---- Navigation ----
 function pushState(label, color) { state.stack.push({ mode: state.mode, cam: { ...state.cam }, scene: state.scene, label, color }); }
-function enterBand(i) { pushState('Oberfläche'); transGridToMap(i, bandFitCam(i)); }
 function dive(genre) {
   if (state.transition) return;
   const loader = loadGenre(genre.s).catch(err => { console.error(err); return emptyScene(); });
   // Auswahl behalten, wenn das Genre gerade spielt – die Musik läuft durch den Warp weiter
   if (!(state.selected && (state.selected.item === genre || state.selected.item.genre === genre))) select(genre, false);
-  if (state.mode === 'map') { pushState(bandLabel(bandOfCam(state.cam))); state.stack[state.stack.length - 1].genre = genre; transDive(genre, loader); }
+  if (state.mode === 'map') { pushState('Ozean'); state.stack[state.stack.length - 1].genre = genre; transDive(genre, loader); }
   else if (state.mode === 'artists') { pushState(state.scene.genre.n, state.scene.genre.col); transHop(genre, loader); }
 }
 /** Karte-Kamera beim Auftauchen: dort, wo man eingetaucht ist – oder beim aktuellen Genre, falls man per Nachbar-Sprung weitergezogen ist */
@@ -501,8 +434,6 @@ function goBack() {
   const prev = state.stack.pop();
   if (state.mode === 'artists' && prev.mode === 'map') transSurface(surfaceCam(prev));
   else if (state.mode === 'artists' && prev.mode === 'artists') transHop(prev.scene.genre, Promise.resolve(prev.scene.data));
-  else if (state.mode === 'map' && prev.mode === 'grid') transMapToGrid();
-  else if (state.mode === 'artists' && prev.mode === 'grid') { state.stack.push(prev); transSurface(bandFitCam(bandOfCam({ y: state.scene.genre.cy }))); }
   else { state.mode = prev.mode; state.cam = prev.cam; state.scene = prev.scene; afterModeChange(); }
 }
 function goToStackIndex(i) {
@@ -510,26 +441,18 @@ function goToStackIndex(i) {
   const target = state.stack[i];
   state.stack.length = i + 1;
   const popped = state.stack.pop();
-  if (target.mode === 'grid') {
-    if (state.mode === 'map') transMapToGrid(); else { state.mode = 'grid'; state.scene = null; afterModeChange(); }
-  } else if (target.mode === 'map') {
+  if (target.mode === 'map') {
     if (state.mode === 'artists') transSurface(surfaceCam(popped)); else { state.cam = popped.cam; afterModeChange(); }
   } else transHop(popped.scene.genre, Promise.resolve(popped.scene.data));
 }
 function flyToGenre(genre) {
   if (state.transition) return;
-  const k = Math.max(TAP_FONT + 6, 26) / (BASE_FONT * genre.z / 100);
+  const k = Math.max(state.cam.k, Math.max(TAP_FONT + 6, 26) / (BASE_FONT * genre.z / 100));
   const [vcx, vcy] = viewCenter('map');
   const target = camAt(genre.cx, genre.cy, k, vcx, vcy);
   const after = () => select(genre, false);
-  if (state.mode === 'grid') { pushState('Oberfläche'); transGridToMap(bandOfCam({ y: genre.cy }), target, after); }
-  else if (state.mode === 'map') flyTo(target, 900, after);
-  else {
-    while (state.stack.length && state.stack[state.stack.length - 1].mode !== 'map') state.stack.pop();
-    if (!state.stack.length) state.stack.push({ mode: 'grid', cam: { x: 0, y: 0, k: 1 }, scene: null, label: 'Oberfläche' });
-    if (state.stack[state.stack.length - 1].mode === 'map') state.stack.pop();
-    transSurface(target, after);
-  }
+  if (state.mode === 'map') flyTo(clampCam(target), 900, after);
+  else { state.stack = []; transSurface(clampCam(target), after); }
 }
 /** Zoom an einen Bildschirmpunkt: so weit, dass Wörter dort antippbar werden */
 function zoomInAt(sx, sy) {
@@ -537,25 +460,23 @@ function zoomInAt(sx, sy) {
   if (k <= state.cam.k * 1.01) return;
   const [wx, wy] = s2w(state.cam, sx, sy);
   const [vcx, vcy] = viewCenter(state.mode);
-  flyTo(camAt(wx, wy, k, vcx, vcy), 600);
+  flyTo(clampCam(camAt(wx, wy, k, vcx, vcy)), 600);
 }
 
-const DEPTH = { grid: 0, map: 1, artists: 2 };
+const DEPTH = { map: 1, artists: 2 };
 function afterModeChange() {
   ocean.target = DEPTH[state.mode]; ocean.stream = 0;
   updateCrumbs(); updateChips(); updateHash(); updateHint();
-  $('axis').classList.add('show');
+  $('index').classList.toggle('show', state.mode === 'map');
   updateOrientation(true);
-  $('credit').classList.toggle('show', state.mode === 'grid');
+  $('credit').classList.toggle('show', state.mode === 'map');
   $('back').disabled = !state.stack.length;
   if (state.mode === 'artists') $('card').classList.add('no-dive');
-  if (state.mode === 'grid') clearSelection();
   state.dirty = true;
 }
 let orientBand = -1;
 function updateOrientation(force = false) {
   const el = $('orient');
-  if (state.mode === 'grid') { el.classList.remove('show'); orientBand = -1; return; }
   if (state.mode === 'artists') {
     if (force || orientBand !== -2) { el.querySelector('.l').textContent = 'dicht · atmosphärisch'; el.querySelector('.c').textContent = state.scene.genre.n; el.querySelector('.r').textContent = 'spitz · tanzbar'; orientBand = -2; }
     el.classList.add('show'); return;
@@ -568,11 +489,33 @@ function updateOrientation(force = false) {
     el.querySelector('.l').style.color = th[0] ? th[0].col : ''; el.querySelector('.c').style.color = th[1] ? th[1].col : ''; el.querySelector('.r').style.color = th[2] ? th[2].col : '';
   }
   el.classList.add('show');
+  updateIndexActive();
+}
+// ---- Genre-Leiste rechts: 32 Hauptgenres, Tipp scrollt dorthin ----
+function buildIndex() {
+  mainGenres = MAIN_GENRES.map(n => MAP.items.find(g => g.n === n)).filter(Boolean).sort((a, b) => a.cy - b.cy);
+  const ul = $('index-list'); ul.innerHTML = '';
+  for (const g of mainGenres) {
+    const li = document.createElement('li'); li.textContent = g.n; li.style.color = g.col;
+    li.onclick = () => flyToGenre(g);
+    ul.appendChild(li);
+  }
+}
+let indexActive = -1;
+function updateIndexActive() {
+  if (!mainGenres.length) return;
+  const [, cy] = s2w(state.cam, 0, (viewRect('map').y + viewRect('map').y + viewRect('map').h) / 2);
+  let best = 0;
+  for (let i = 1; i < mainGenres.length; i++) if (Math.abs(mainGenres[i].cy - cy) < Math.abs(mainGenres[best].cy - cy)) best = i;
+  if (best === indexActive) return;
+  indexActive = best;
+  const items = $('index-list').children;
+  for (let i = 0; i < items.length; i++) items[i].classList.toggle('active', i === best);
+  if (items[best]) items[best].scrollIntoView({ block: 'nearest' });
 }
 function updateHint() {
   const h = $('hint');
-  h.textContent = state.mode === 'grid' ? (fav.loaded ? 'Tippe auf eine Region, um abzutauchen · rosa Punkte sind deine Lieder' : 'Tippe auf eine Region, um abzutauchen')
-    : state.mode === 'map' ? 'Tippe, um näher zu kommen · tippe ein leuchtendes Wort, um es zu hören'
+  h.textContent = state.mode === 'map' ? 'Wischen oder rechts ein Genre antippen · leuchtende Wörter spielen' + (fav.loaded ? ' · rosa Punkte sind deine Lieder' : '')
     : 'Tippe einen Künstler, um ihn zu hören';
   h.classList.toggle('lifted', state.mode === 'artists');
 }
@@ -586,8 +529,7 @@ function updateCrumbs() {
     const sep = document.createElement('span'); sep.className = 'sep'; sep.textContent = '›'; el.appendChild(sep);
   });
   const c = document.createElement('span'); c.className = 'crumb current';
-  if (state.mode === 'grid') c.textContent = 'Ozean der Musik';
-  else if (state.mode === 'map') c.textContent = bandLabel(bandOfCam(state.cam));
+  if (state.mode === 'map') c.textContent = 'Ozean der Musik';
   else { c.textContent = state.scene.genre.n; const d = document.createElement('i'); d.className = 'dot'; d.style.background = state.scene.genre.col; c.prepend(d); }
   el.appendChild(c);
 }
@@ -680,7 +622,6 @@ function hitItem(sx, sy, radius = TAP_RADIUS) {
   }
   return best;
 }
-function hitTile(sx, sy) { return gridLayout ? gridLayout.tiles.findIndex(t => sx >= t.x && sx <= t.x + t.w && sy >= t.y && sy <= t.y + t.h) : -1; }
 
 // ---- Zeiger-Eingabe (Finger & Maus) ----
 const pointers = new Map();
@@ -699,33 +640,27 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   const sx = e.clientX, sy = e.clientY;
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: sx, y: sy });
-  const canPan = (state.mode === 'map' || state.mode === 'artists') && !state.transition;
+  const canPan = !state.transition;
   if (gesture && pointers.size === 2 && gesture.pinch && canPan) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     const k = clamp(gesture.pinch.k0 * d / gesture.pinch.d0, minK() * 0.8, maxK());
-    state.cam = camAt(gesture.pinch.w[0], gesture.pinch.w[1], k, mx, my);
+    state.cam = clampCam(camAt(gesture.pinch.w[0], gesture.pinch.w[1], k, mx, my));
     state.dirty = true; return;
   }
   if (gesture && pointers.size === 1 && canPan) {
     const dx = sx - gesture.x0, dy = sy - gesture.y0;
     if (gesture.moved || Math.hypot(dx, dy) > 8) {
       gesture.moved = true;
-      state.cam = { ...state.cam, x: gesture.cam.x - dx / state.cam.k, y: gesture.cam.y - dy / state.cam.k };
+      state.cam = clampCam({ ...state.cam, x: gesture.cam.x - dx / state.cam.k, y: gesture.cam.y - dy / state.cam.k });
       canvas.className = 'grabbing'; state.hover = null; state.dirty = true; return;
     }
   }
   if (e.pointerType !== 'mouse' || state.transition) return;
   // Maus-Hover
-  if (state.mode === 'grid') {
-    const t = hitTile(sx, sy);
-    if (t !== state.hoverTile) { state.hoverTile = t; state.dirty = true; }
-    canvas.className = t >= 0 ? 'pointer' : '';
-  } else {
-    const it = hitItem(sx, sy);
-    if (it !== state.hover) { state.hover = it; state.dirty = true; if (it && state.mode === 'map') prefetch(it.s); }
-    canvas.className = (it || (state.mode === 'map' && hitMarker(sx, sy))) ? 'pointer' : 'grab';
-  }
+  const it = hitItem(sx, sy);
+  if (it !== state.hover) { state.hover = it; state.dirty = true; if (it && state.mode === 'map') prefetch(it.s); }
+  canvas.className = (it || (state.mode === 'map' && hitMarker(sx, sy))) ? 'pointer' : 'grab';
 });
 let lastTap = { t: 0, x: 0, y: 0 };
 function endPointer(e) {
@@ -733,8 +668,8 @@ function endPointer(e) {
   if (!gesture) return;
   if (pointers.size > 0) { gesture.moved = true; return; }        // Pinch endet erst, wenn alle Finger weg sind
   const g = gesture; gesture = null;
-  if (state.mode !== 'grid') canvas.className = 'grab';
-  if (g.moved || state.transition) { if (state.mode !== 'grid' && !state.transition) snapZoom(); return; }
+  canvas.className = 'grab';
+  if (g.moved || state.transition) { if (!state.transition) snapZoom(); return; }
   if (performance.now() - g.t0 > 600) return;
   const sx = e.clientX, sy = e.clientY;
   const now = performance.now(), dbl = now - lastTap.t < 320 && Math.hypot(sx - lastTap.x, sy - lastTap.y) < 30;
@@ -743,13 +678,11 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
-function snapZoom() {   // nach Pinch: zu weit herausgezoomt → zur Übersicht bzw. zurück auf Minimum
-  if (state.mode === 'map' && state.cam.k < minK()) { state.stack = []; transMapToGrid(() => afterModeChange()); }
-  else if (state.mode === 'artists' && state.cam.k < minK()) flyTo({ ...state.cam, k: minK() }, 300);
+function snapZoom() {   // nach Pinch: zu weit herausgezoomt → zurück auf Minimum
+  if (state.cam.k < minK()) flyTo(clampCam({ ...state.cam, k: minK() }), 300);
 }
 function tap(sx, sy, dbl) {
   burst(sx, sy, 10);
-  if (state.mode === 'grid') { const t = hitTile(sx, sy); if (t >= 0) enterBand(t); return; }
   const m = state.mode === 'map' ? hitMarker(sx, sy) : null;
   if (m) { if (!dbl) select(m.entry.item); return; }
   const it = hitItem(sx, sy);
@@ -758,12 +691,14 @@ function tap(sx, sy, dbl) {
 }
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  if (state.transition || state.mode === 'grid') return;
-  const [wx, wy] = s2w(state.cam, e.clientX, e.clientY);
-  let k = state.cam.k * Math.exp(-e.deltaY * 0.0015);
-  if (state.mode === 'map' && k < minK()) { state.stack = []; transMapToGrid(() => afterModeChange()); return; }
-  k = clamp(k, minK(), maxK());
-  state.cam = camAt(wx, wy, k, e.clientX, e.clientY);
+  if (state.transition) return;
+  if (!e.ctrlKey && !e.metaKey) {       // Rad / Trackpad: scrollen wie auf der Originalseite
+    state.cam = clampCam({ ...state.cam, x: state.cam.x + e.deltaX / state.cam.k, y: state.cam.y + e.deltaY / state.cam.k });
+    state.hover = null; state.dirty = true; return;
+  }
+  const [wx, wy] = s2w(state.cam, e.clientX, e.clientY);     // Ctrl+Rad / Pinch am Trackpad: zoomen
+  const k = clamp(state.cam.k * Math.exp(-e.deltaY * 0.01), minK(), maxK());
+  state.cam = clampCam(camAt(wx, wy, k, e.clientX, e.clientY));
   state.hover = null; state.dirty = true;
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => { e.preventDefault(); goBack(); });
@@ -983,17 +918,11 @@ function dzJump(track, g) {
   if (state.transition) return;
   const entry = fav.byName.get(track.a) || [...fav.byName.values()].find(a => a.name === track.a);
   const after = () => { if (entry && entry.item) { select(entry.item, false); } else select(g, false); };
-  const k = Math.max(TAP_FONT + 6, 26) / (BASE_FONT * g.z / 100);
+  const k = Math.max(state.cam.k, Math.max(TAP_FONT + 6, 26) / (BASE_FONT * g.z / 100));
   const [vcx, vcy] = viewCenter('map');
-  const target = camAt(g.cx, g.cy, k, vcx, vcy);
-  if (state.mode === 'grid') { pushState('Oberfläche'); transGridToMap(bandOfCam({ y: g.cy }), target, after); }
-  else if (state.mode === 'map') flyTo(target, 900, after);
-  else {
-    while (state.stack.length && state.stack[state.stack.length - 1].mode !== 'map') state.stack.pop();
-    if (!state.stack.length) state.stack.push({ mode: 'grid', cam: { x: 0, y: 0, k: 1 }, scene: null, label: 'Oberfläche' });
-    if (state.stack[state.stack.length - 1].mode === 'map') state.stack.pop();
-    transSurface(target, after);
-  }
+  const target = clampCam(camAt(g.cx, g.cy, k, vcx, vcy));
+  if (state.mode === 'map') flyTo(target, 900, after);
+  else { state.stack = []; transSurface(target, after); }
   if (W <= 700) dzTogglePanel(false);
 }
 function dzTogglePanel(open) {
@@ -1055,7 +984,9 @@ async function init() {
   genres = { bySlug: new Map() };
   MAP = { w: data.w, h: data.h, items: prepareItems(data.genres) };
   for (const g of MAP.items) genres.bySlug.set(g.s, g);
-  buildBands(); layoutGrid(); oceanInit();
+  buildBands(); buildIndex(); oceanInit();
+  ocean.depth = ocean.target = 1;
+  state.cam = initialCam();
   loadFavorites().then(dzInit);
   window.addEventListener('resize', resize);
   $('loading').classList.add('hide');
@@ -1063,10 +994,9 @@ async function init() {
   requestAnimationFrame(loop);
   if (hashMatch && genres.bySlug.has(hashMatch[1])) {
     const g = genres.bySlug.get(hashMatch[1]);
-    state.stack.push({ mode: 'grid', cam: { x: 0, y: 0, k: 1 }, scene: null, label: 'Oberfläche' });
     const k = 26 / (BASE_FONT * g.z / 100), [vcx, vcy] = viewCenter('map');
-    state.mode = 'map'; state.cam = camAt(g.cx, g.cy, k, vcx, vcy);
-    state.stack.push({ mode: 'map', cam: { ...state.cam }, scene: null, label: bandLabel(bandOfCam({ y: g.cy })) });
+    state.cam = clampCam(camAt(g.cx, g.cy, k, vcx, vcy));
+    state.stack.push({ mode: 'map', cam: { ...state.cam }, scene: null, label: 'Ozean', genre: g });
     select(g, false);
     transDive(g, loadGenre(g.s).catch(() => emptyScene()));
   }
