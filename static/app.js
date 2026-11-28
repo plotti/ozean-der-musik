@@ -522,18 +522,17 @@ function updateHint() {
   h.classList.toggle('lifted', state.mode === 'artists');
 }
 function updateCrumbs() {
+  // Zwei Ebenen: Ozean › Genre. Nachbar-Sprünge bleiben auf derselben Ebene und erzeugen keine weiteren Stufen.
   const el = $('crumbs'); el.innerHTML = '';
-  state.stack.forEach((e, i) => {
-    const s = document.createElement('span'); s.className = 'crumb' + (i === 0 ? ' first' : ''); s.textContent = e.label || 'Oberfläche';
-    s.onclick = () => goToStackIndex(i);
-    if (e.color) { const d = document.createElement('i'); d.className = 'dot'; d.style.background = e.color; s.prepend(d); }
-    el.appendChild(s);
+  const root = document.createElement('span'); root.className = 'crumb first' + (state.mode === 'map' ? ' current' : ''); root.textContent = state.mode === 'map' ? 'Ozean der Musik' : 'Ozean';
+  if (state.mode !== 'map') root.onclick = goBack;
+  el.appendChild(root);
+  if (state.mode === 'artists') {
     const sep = document.createElement('span'); sep.className = 'sep'; sep.textContent = '›'; el.appendChild(sep);
-  });
-  const c = document.createElement('span'); c.className = 'crumb current';
-  if (state.mode === 'map') c.textContent = 'Ozean der Musik';
-  else { c.textContent = state.scene.genre.n; const d = document.createElement('i'); d.className = 'dot'; d.style.background = state.scene.genre.col; c.prepend(d); }
-  el.appendChild(c);
+    const c = document.createElement('span'); c.className = 'crumb current'; c.textContent = state.scene.genre.n;
+    const d = document.createElement('i'); d.className = 'dot'; d.style.background = state.scene.genre.col; c.prepend(d);
+    el.appendChild(c);
+  }
 }
 function updateChips() {
   const el = $('chips'); el.innerHTML = '';
