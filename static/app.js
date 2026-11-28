@@ -535,11 +535,6 @@ function updateCrumbs() {
     el.appendChild(c);
   }
 }
-/** Pfeil für die Richtung auf der Hauptkarte (8 Richtungen; y wächst nach unten) */
-function dirArrow(dx, dy) {
-  const a = Math.atan2(dy, dx), i = Math.round(a / (Math.PI / 4));
-  return ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][(i + 8) % 8];
-}
 function updateChips() {
   const el = $('chips'); el.innerHTML = '';
   const open = state.mode === 'artists';
@@ -555,8 +550,6 @@ function updateChips() {
     const b = document.createElement('button'); b.className = 'chip';
     const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = target.col;
     b.appendChild(sw); b.appendChild(document.createTextNode(target.n));
-    const ar = document.createElement('span'); ar.className = 'dir'; ar.textContent = dirArrow(target.cx - g.cx, target.cy - g.cy); ar.title = 'Richtung auf der Karte';
-    b.appendChild(ar);
     b.onclick = () => dive(target);
     el.appendChild(b);
   }
