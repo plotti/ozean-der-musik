@@ -352,14 +352,14 @@ function transHop(genre, loader, done) {
   // Nachbar-Sprung auf gleicher Tiefe: seitliches Verwischen in Richtung des Ziels, keine Blasen
   const sceneA = state.scene, camA0 = state.cam, g0 = sceneA.genre;
   let dx = genre.cx - g0.cx, dy = genre.cy - g0.cy; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
-  const D = Math.max(viewRect('artists').w, viewRect('artists').h) * 0.9;        // Strecke in Bildschirmpixeln
+  const D = Math.max(viewRect('artists').w, viewRect('artists').h) * 1.2;        // Strecke in Bildschirmpixeln
   let scene = null, camB1 = null;
   const wait = { ready: false };
   loader.then(data => { scene = makeArtistScene(genre, data); camB1 = artistsFitCam(scene); wait.ready = true; });
   startTransition({
-    dur: 950, waitFor: wait,
+    dur: 1100, waitFor: wait,
     draw(t) {
-      const e = easeInOut(t), blur = Math.sin(Math.PI * t) * 10;
+      const e = easeInOut(t), blur = Math.sin(Math.PI * t) * 12;
       ctx.save(); ctx.filter = `blur(${blur.toFixed(1)}px)`;
       const aA = 1 - smooth(0.3, 0.65, t);
       if (aA > 0) { const cam = { ...camA0, x: camA0.x + dx * e * D / camA0.k, y: camA0.y + dy * e * D / camA0.k }; drawSceneBackdrop(sceneA, cam, aA); drawItems(sceneA.items, cam, aA); }
@@ -535,6 +535,11 @@ function updateCrumbs() {
     el.appendChild(c);
   }
 }
+/** Pfeil für die Richtung auf der Hauptkarte (8 Richtungen; y wächst nach unten) */
+function dirArrow(dx, dy) {
+  const a = Math.atan2(dy, dx), i = Math.round(a / (Math.PI / 4));
+  return ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][(i + 8) % 8];
+}
 function updateChips() {
   const el = $('chips'); el.innerHTML = '';
   const open = state.mode === 'artists';
@@ -550,6 +555,8 @@ function updateChips() {
     const b = document.createElement('button'); b.className = 'chip';
     const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = target.col;
     b.appendChild(sw); b.appendChild(document.createTextNode(target.n));
+    const ar = document.createElement('span'); ar.className = 'dir'; ar.textContent = dirArrow(target.cx - g.cx, target.cy - g.cy); ar.title = 'Richtung auf der Karte';
+    b.appendChild(ar);
     b.onclick = () => dive(target);
     el.appendChild(b);
   }
