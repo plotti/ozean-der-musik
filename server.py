@@ -91,8 +91,9 @@ def public_loved(user_id):
         url = d.get("next")
     tracks.sort(key=lambda t: -int(t["ts"] or 0))
     return tracks
-ARTIST_INDEX_JSON = os.path.join(DATA, "artist_index.json")
-_artist_index = None
+ARTIST_INDEX_DB = os.path.join(DATA, "artist_index.sqlite")
+_index_lock = threading.Lock()
+_index_db = None
 _loved_cache = {"t": 0, "data": None}
 
 
@@ -152,26 +153,26 @@ def deezer_api(path, token="", method="GET", params=None):
 
 
 def artist_index():
-    global _artist_index
-    if _artist_index is None:
-        try:
-            _artist_index = json.load(open(ARTIST_INDEX_JSON))
-            print("Artist-Index geladen: %d Einträge" % len(_artist_index), flush=True)
-        except Exception as e:  # noqa: BLE001
-            print("Kein Artist-Index (%s) - build_index.py ausführen" % e, flush=True)
-            _artist_index = {}
-    return _artist_index
+    global _index_db
+    if _index_db is None and os.path.exists(ARTIST_INDEX_DB):
+        import sqlite3
+        _index_db = sqlite3.connect(ARTIST_INDEX_DB, check_same_thread=False)
+    return _index_db
 
 
 def locate_artist(name):
-    """Name → [slug, rang, Originalname] oder None."""
-    idx = artist_index()
+    """Name → [slug, rang, Originalname] oder None (SQLite-Index, build_index.py)."""
+    db = artist_index()
+    if db is None:
+        return None
+    keys = []
     for c in favmod.candidates(name):
-        if c in idx:
-            return idx[c]
-        ck = "~" + favmod.compact(c)
-        if ck in idx:
-            return idx[ck]
+        keys.append(c); keys.append("~" + favmod.compact(c))
+    with _index_lock:
+        for k in keys:
+            row = db.execute("SELECT slug, rank, name FROM artists WHERE key = ?", (k,)).fetchone()
+            if row:
+                return list(row)
     return None
 SLUG_RE = re.compile(r"^[a-z0-9]+$")
 _locks = {}
@@ -266,7 +267,11 @@ class Handler(SimpleHTTPRequestHandler):
         m = re.match(r"^/api/deezer/(\d+)\.mp3$", path)
         if m:
             return self.deezer_preview(m.group(1))
-        if path.startswith("/deezer/") or path.startswith("/api/deezer/") or path == "/api/locate":
+        if path == "/api/locate":
+            return self.locate(self.query().get("names", "").split("|"))
+        if path == "/api/deezer/search":
+            return self.deezer_search(self.query().get("q", ""))
+        if path.startswith("/deezer/") or path.startswith("/api/deezer/"):
             return self.deezer_routes(path)
         if path == "/":
             self.path = "/index.html"
@@ -274,9 +279,33 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/locate":
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0")) or 0) or b"{}")
+            except Exception:  # noqa: BLE001
+                return self.send_json(400, b'{"error":"json"}', cache=False)
+            return self.locate(list(body.get("names", []))[:5000])
         if path.startswith("/api/deezer/"):
             return self.deezer_routes(path)
         return self.send_json(404, b'{"error":"not found"}', cache=False)
+
+    def locate(self, names):
+        """Artist-Namen → Genre-Slug (öffentlich; nur Namen, keine Lieder)."""
+        out = {}
+        for n in names:
+            n = str(n).strip()[:200]
+            if n and n not in out:
+                out[n] = locate_artist(n)
+        return self.send_json(200, json.dumps(out).encode(), cache=False)
+
+    def deezer_search(self, q):
+        """Öffentliche Deezer-Suche (ohne Login) – für Links auf Titel."""
+        try:
+            res = deezer_api("search", params={"q": q, "limit": 5})
+        except Exception as e:  # noqa: BLE001
+            return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+        out = [{"id": t["id"], "t": t["title"], "a": t["artist"]["name"], "al": t.get("album", {}).get("title", "")} for t in res.get("data", [])]
+        return self.send_json(200, json.dumps({"results": out}).encode(), cache=False)
 
     def query(self):
         import urllib.parse
@@ -340,6 +369,7 @@ class Handler(SimpleHTTPRequestHandler):
                         for t in tracks:
                             loc = locate_artist(t["a"])
                             t["s"] = loc[0] if loc else None
+                            t["m"] = loc[2] if loc else ""
                         _loved_cache.update(t=time.time(), data=tracks)
                         return self.send_json(200, json.dumps({"tracks": tracks}).encode(), cache=False)
                     # Die Herzen sind intern die Playlist LOVEDTRACKS_ID; seitenweise holen (älteste zuerst)
@@ -363,6 +393,7 @@ class Handler(SimpleHTTPRequestHandler):
                 for t in tracks:
                     loc = locate_artist(t["a"])
                     t["s"] = loc[0] if loc else None
+                    t["m"] = loc[2] if loc else ""
                 _loved_cache.update(t=time.time(), data=tracks)
             return self.send_json(200, json.dumps({"tracks": _loved_cache["data"]}).encode(), cache=False)
         if path == "/api/deezer/love" and self.command == "POST" and DEEZER_ARL:
@@ -415,6 +446,60 @@ class Handler(SimpleHTTPRequestHandler):
                 for t in tracks:
                     loc = locate_artist(t["a"])
                     t["s"] = loc[0] if loc else None
+                    t["m"] = loc[2] if loc else ""
+                _loved_cache.update(t=time.time(), data=tracks)
+            return self.send_json(200, json.dumps({"tracks": _loved_cache["data"]}).encode(), cache=False)
+        if path == "/api/deezer/love" and self.command == "POST" and DEEZER_ARL:
+            tid = q.get("track_id", "")
+            if not tid.isdigit():
+                return self.send_json(400, b'{"error":"track_id"}', cache=False)
+            try:
+                pid, pname = resolve_profile(); u = gw_login()
+            except Exception as e:  # noqa: BLE001
+                return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+            if str(pid) != str(u.get("USER_ID")):
+                return self.send_json(409, json.dumps({"error": "Cookie gehört zu '%s', Herzen gehen an '%s': in Deezer zum Profil %s wechseln und arl neu kopieren"
+                                                       % (u.get("BLOG_NAME"), pname, pname)}).encode(), cache=False)
+            try:
+                res = gw_call("favorite_song.add", {"SNG_ID": tid})
+            except Exception as e:  # noqa: BLE001
+                if "ERROR_DATA_EXISTS" in str(e):
+                    return self.send_json(200, b'{"ok": true, "already": true}', cache=False)
+                return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+            _loved_cache["data"] = None
+            return self.send_json(200, json.dumps({"ok": res is True or res == "true" or res == 1, "raw": res}).encode(), cache=False)
+        if path == "/api/deezer/me":
+            tok = deezer_token()
+            if not tok:
+                return self.send_json(200, b'{"logged_in":false}', cache=False)
+            try:
+                me = deezer_api("user/me", tok)
+            except Exception as e:  # noqa: BLE001
+                return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
+            if "error" in me:
+                return self.send_json(200, json.dumps({"logged_in": False, "error": me["error"]}).encode(), cache=False)
+            return self.send_json(200, json.dumps({"logged_in": True, "name": me.get("name"), "id": me.get("id")}).encode(), cache=False)
+        if path == "/api/deezer/loved":
+            tok = deezer_token()
+            if not tok:
+                return self.send_json(401, b'{"error":"nicht eingeloggt"}', cache=False)
+            import time
+            if _loved_cache["data"] is None or time.time() - _loved_cache["t"] > 120 or "refresh" in q:
+                tracks, index = [], 0
+                while True:
+                    page = deezer_api("user/me/tracks", tok, params={"limit": 200, "index": index})
+                    if "error" in page:
+                        return self.send_json(502, json.dumps(page).encode(), cache=False)
+                    for t in page.get("data", []):
+                        tracks.append({"id": t["id"], "t": t["title"], "a": t["artist"]["name"], "al": t.get("album", {}).get("title", ""),
+                                       "ts": t.get("time_add", 0)})
+                    if not page.get("next") or len(page.get("data", [])) == 0:
+                        break
+                    index += 200
+                for t in tracks:
+                    loc = locate_artist(t["a"])
+                    t["s"] = loc[0] if loc else None
+                    t["m"] = loc[2] if loc else ""
                 _loved_cache.update(t=time.time(), data=tracks)
             return self.send_json(200, json.dumps({"tracks": _loved_cache["data"]}).encode(), cache=False)
         if path == "/api/deezer/search":
@@ -437,9 +522,6 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
             _loved_cache["data"] = None
             return self.send_json(200, json.dumps({"ok": res is True or res == "true", "raw": res}).encode(), cache=False)
-        if path == "/api/locate":
-            names = [n for n in q.get("names", "").split("|") if n]
-            return self.send_json(200, json.dumps({n: locate_artist(n) for n in names}).encode(), cache=False)
         return self.send_json(404, b'{"error":"not found"}', cache=False)
 
     def deezer_preview(self, tid):

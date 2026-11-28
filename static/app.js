@@ -39,7 +39,8 @@ const state = {
   dirty: true,
 };
 const fav = { loaded: false, list: [], byName: new Map(), byGenre: new Map() };
-const dz = { key: '', open: false, loggedIn: false, canWrite: false, tracks: [], byName: new Map(), sort: 'new' };   // sort: new | artist   // Deezer-Modus (Feature-Flag)
+const dz = { key: '', open: false, loggedIn: false, canWrite: false, profile: '' };
+const lib = { source: 'none', tracks: [], sort: 'new' };   // Lieblingslieder: {t, a, al, dz, sp, s, m, ts}; source: server | import | deezer   // Deezer-Modus (Feature-Flag)
 const cache = new Map();
 
 // ---- Hilfsfunktionen ----
@@ -414,19 +415,15 @@ function loadGenre(slug) {
   return cache.get(slug);
 }
 async function loadFavorites() {
+  // Reihenfolge: im Browser importierte Sammlung > Beispielsammlung vom Server. Deezer-Live-Herzen kommen später in dzInit.
+  const stored = libLoadStored();
+  if (stored) { libApply(stored, 'import'); return; }
   try {
     const r = await fetch('/api/favorites'); if (!r.ok) return;
     const data = await r.json();
-    for (const a of data.artists) {
-      const g = genres.bySlug.get(a.primary); if (!g) continue;
-      a.item = { n: a.name, col: FAV_COLOR, e: '', p: '', z: 100, w: 0, h: 0, fav: a, genre: g };   // Pseudo-Item für die Karte
-      fav.byName.set(a.match, a);
-      if (!fav.byGenre.has(a.primary)) fav.byGenre.set(a.primary, { genre: g, artists: [] });
-      fav.byGenre.get(a.primary).artists.push(a);
-    }
-    fav.list = [...fav.byGenre.values()];
-    fav.loaded = true; fav.stats = data.stats;
-    state.dirty = true; updateHint();
+    const tracks = [];
+    for (const a of data.artists) for (const sng of a.songs) tracks.push({ t: sng.t, a: a.name, m: a.match, dz: sng.id || '', s: a.primary });
+    libApply(tracks, 'server');
   } catch (e) { console.warn('Favoriten nicht geladen', e); }
 }
 const emptyScene = () => ({ artists: [], w: 1538, h: 936, nearby: { items: [] }, mirror: { items: [] } });
@@ -518,7 +515,7 @@ function updateIndexActive() {
 }
 function updateHint() {
   const h = $('hint');
-  h.textContent = state.mode === 'map' ? 'Wischen oder rechts ein Genre antippen · leuchtende Wörter spielen' + (fav.loaded ? ' · rosa Punkte sind deine Lieder' : '')
+  h.textContent = state.mode === 'map' ? 'Wischen oder rechts ein Genre antippen · leuchtende Wörter spielen' + (fav.loaded ? ' · rosa Punkte: Lieblingslieder' : '')
     : 'Tippe einen Künstler, um ihn zu hören';
   h.classList.toggle('lifted', state.mode === 'artists');
 }
@@ -560,26 +557,32 @@ function updateHash() {
 }
 
 // ---- Auswahl & Wiedergabe ----
-function favSongs(entry) { return entry.songs.filter(s => s.id).map(s => ({ t: s.t, id: s.id, url: '/api/deezer/' + s.id + '.mp3' })); }
+function favSongs(entry) { return entry.songs.map(s => ({ t: s.t, a: entry.name, id: s.id || '', sp: s.sp || '', url: s.id ? '/api/deezer/' + s.id + '.mp3' : '' })); }
+/** Deezer-Titel zu Artist + Titel suchen (öffentliche Suche); null wenn nichts gefunden */
+async function findDeezerTrack(artist, title) {
+  const clean = title.replace(/\s*[-(].*$/, '');
+  for (const q of [`artist:"${artist}" track:"${clean}"`, `${artist} ${clean}`]) {
+    const r = await fetch('/api/deezer/search?q=' + encodeURIComponent(q)).then(r => r.json()).catch(() => null);
+    const hit = r && r.results && r.results[0];
+    if (hit) return hit;
+  }
+  return null;
+}
 function updateOpenLink() {
-  // Vollständig abspielen geht nur in Deezer selbst: Link auf den aktuellen Titel (App oder Web, dort angemeldet)
-  const a = $('card-open'), pl = state.playlist, item = state.selected && state.selected.item;
-  const id = pl && pl.songs[pl.idx] && pl.songs[pl.idx].id;
-  a.textContent = 'Deezer ↗';
-  if (id) { a.href = 'https://www.deezer.com/track/' + id; a.hidden = false; return; }
-  a.hidden = true;
-  // Beispielsong eines Genres/Künstlers: Titel bei Deezer suchen und verlinken (nur im Deezer-Modus)
-  const ex = dz.key && item && parseExample(item.e);
-  if (!ex) return;
-  const tries = [`artist:"${ex.a}" track:"${ex.t.replace(/\s*[-(].*$/, '')}"`, `${ex.a} ${ex.t.replace(/\s*[-(].*$/, '')}`];
-  (async () => {
-    for (const q of tries) {
-      const r = await dzFetch('/api/deezer/search?q=' + encodeURIComponent(q)).catch(() => null);
-      if (!state.selected || state.selected.item !== item) return;
-      const hit = r && r.results && r.results[0];
-      if (hit) { a.href = 'https://www.deezer.com/track/' + hit.id; a.hidden = false; return; }
-    }
-  })();
+  // Vollständig abspielen geht nur bei den Diensten selbst: Links auf den aktuellen Titel bei Spotify und Deezer
+  const a = $('card-open'), sp = $('card-spotify'), pl = state.playlist, item = state.selected && state.selected.item;
+  const song = pl && pl.songs[pl.idx];
+  a.textContent = 'Deezer ↗'; a.hidden = true; sp.hidden = true;
+  const spId = song ? song.sp : (item && item.t);
+  if (spId) { sp.href = 'https://open.spotify.com/track/' + spId; sp.hidden = false; }
+  if (song && song.id) { a.href = 'https://www.deezer.com/track/' + song.id; a.hidden = false; return; }
+  const q = song ? { a: song.a, t: song.t } : (item && parseExample(item.e));
+  if (!q) return;
+  findDeezerTrack(q.a, q.t).then(hit => {
+    if (!hit || !state.selected || state.selected.item !== item) return;
+    if (song) { song.id = hit.id; song.url = '/api/deezer/' + hit.id + '.mp3'; }
+    a.href = 'https://www.deezer.com/track/' + hit.id; a.hidden = false;
+  });
 }
 function updateCardText() {
   updateOpenLink();
@@ -607,12 +610,19 @@ function select(item, autoplay = true) {
 function clearSelection() {
   stopPlayback();
   state.selected = null;
-  $('card').classList.remove('show'); document.body.classList.remove('card-open'); $('card-open').hidden = true;
+  $('card').classList.remove('show'); document.body.classList.remove('card-open'); $('card-open').hidden = true; $('card-spotify').hidden = true;
   state.dirty = true;
 }
 function play(item) {
-  const src = state.playlist ? state.playlist.songs[state.playlist.idx].url : item.p;
-  if (!src) return;
+  const song = state.playlist && state.playlist.songs[state.playlist.idx];
+  const src = song ? song.url : item.p;
+  if (!src) {
+    if (song && !song.tried) {        // Lied ohne Deezer-ID (z. B. Spotify-Import): Preview bei Deezer suchen
+      song.tried = true;
+      findDeezerTrack(song.a, song.t).then(hit => { if (hit && state.selected && state.selected.item === item) { song.id = hit.id; song.url = '/api/deezer/' + hit.id + '.mp3'; updateOpenLink(); play(item); } });
+    }
+    return;
+  }
   audio.src = src; audio.play().catch(() => {});
   state.playing = true; $('card-play').classList.add('playing'); state.dirty = true;
 }
@@ -879,78 +889,57 @@ function drawFx(now, dt) {
   ocean.fxb = ocean.fxb.filter(b => b.age < b.life);
 }
 
-// ---- Deezer-Modus: Herzen-Panel und Herz-Knopf (optional, per ?deezer=<key>) ----
-function dzFetch(path, opts = {}) {
-  return fetch(path, { ...opts, headers: { 'X-Deezer-Key': dz.key, ...(opts.headers || {}) } }).then(r => r.json());
+// ---- Lieblingslieder: Bibliothek (Import, Beispiel vom Server, Deezer-Live), Panel, Sprung ----
+function libLoadStored() {
+  try { const d = JSON.parse(localStorage.getItem('library') || 'null'); return d && Array.isArray(d.tracks) ? d.tracks : null; } catch (_) { return null; }
 }
-function dzCaptureKey() {   // früh beim Start, bevor updateHash() die URL umschreibt
-  const m = location.search.match(/[?&]deezer=([^&]+)/);
-  if (m) { localStorage.setItem('deezerKey', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.hash); }
-}
-async function dzInit() {
-  dz.key = localStorage.getItem('deezerKey') || '';
-  if (!dz.key) return;
-  const me = await dzFetch('/api/deezer/me').catch(() => null);
-  if (!me || me.error === 'deezer mode off' || me.error === 'bad key') { console.warn('Deezer-Modus nicht aktiv', me); return; }
-  $('hearts-btn').hidden = false; $('hearts').hidden = false;
-  dz.loggedIn = !!me.logged_in; dz.canWrite = me.can_write !== false; dz.profile = me.profile || me.name;
-  $('hearts-status').textContent = dz.loggedIn
-    ? (me.profile && me.profile !== me.name ? `Profil ${me.profile} · angemeldet als ${me.name}` : 'verbunden als ' + (me.name || ''))
-    : (me.error ? String(me.error) : 'nicht verbunden');
-  $('hearts-login').hidden = dz.loggedIn || /arl/i.test(me.error || '');
-  if (dz.loggedIn) { dzLoadLoved(); dzTogglePanel(true); }
-  if (state.selected) { updateHeartButton(); updateOpenLink(); }
-}
-async function dzLoadLoved(refresh = false) {
-  $('hearts-status').textContent = 'lade Herzen …';
-  const r = await dzFetch('/api/deezer/loved' + (refresh ? '?refresh=1' : '')).catch(e => ({ error: String(e) }));
-  if (r.error) { $('hearts-status').textContent = 'Fehler: ' + JSON.stringify(r.error).slice(0, 80); return; }
-  dz.tracks = r.tracks;
-  dz.byName = new Map();
-  for (const t of dz.tracks) { if (!dz.byName.has(t.a)) dz.byName.set(t.a, []); dz.byName.get(t.a).push(t); }
-  const located = dz.tracks.filter(t => t.s).length;
-  $('hearts-status').textContent = `${dz.profile ? dz.profile + ': ' : ''}${dz.tracks.length} Lieder, ${located} auf der Karte` + (dz.canWrite ? '' : ' · Herzen setzen: Cookie vom Profil ' + dz.profile + ' nötig');
-  dzMergeIntoFavorites();
-  dzRenderList();
-}
-/** Live-Herzen als rosa Marker: Artists, die noch nicht aus der CSV bekannt sind, ergänzen */
-function dzMergeIntoFavorites() {
-  let added = 0;
-  for (const [name, tracks] of dz.byName) {
-    const slug = tracks.find(t => t.s)?.s; if (!slug) continue;
-    const g = genres.bySlug.get(slug); if (!g) continue;
-    const known = [...fav.byName.values()].find(a => a.name === name) || fav.byName.get(name);
-    if (known) { known.live = tracks; continue; }
-    const a = { name, match: name, primary: slug, genres: [{ s: slug, r: 0 }], songs: tracks.map(t => ({ t: t.t, id: String(t.id) })), live: tracks };
+/** Bibliothek setzen: rosa Marker, Universum-Hervorhebung und Panel neu aufbauen */
+function libApply(tracks, source) {
+  lib.tracks = tracks; lib.source = source;
+  fav.byName = new Map(); fav.byGenre = new Map();
+  const byArtist = new Map();
+  for (const t of tracks) { const k = t.a; if (!byArtist.has(k)) byArtist.set(k, []); byArtist.get(k).push(t); }
+  for (const [name, list] of byArtist) {
+    const first = list.find(t => t.s); if (!first) continue;
+    const g = genres.bySlug.get(first.s); if (!g) continue;
+    const a = { name, match: first.m || name, primary: first.s, songs: list.map(t => ({ t: t.t, id: t.dz ? String(t.dz) : '', sp: t.sp || '' })) };
     a.item = { n: name, col: FAV_COLOR, e: '', p: '', z: 100, w: 0, h: 0, fav: a, genre: g };
-    fav.byName.set(name, a);
-    if (!fav.byGenre.has(slug)) fav.byGenre.set(slug, { genre: g, artists: [] });
-    const entry = fav.byGenre.get(slug); entry.artists.push(a); entry.pos = null;
-    added++;
+    fav.byName.set(a.match, a);
+    if (!fav.byGenre.has(first.s)) fav.byGenre.set(first.s, { genre: g, artists: [] });
+    fav.byGenre.get(first.s).artists.push(a);
   }
-  fav.list = [...fav.byGenre.values()]; fav.loaded = true;
-  if (added) { state.dirty = true; updateHint(); }
+  fav.list = [...fav.byGenre.values()]; fav.loaded = tracks.length > 0;
+  if (state.scene) for (const it of state.scene.items) { const f = fav.byName.get(it.n); it.fav = f || null; it.col = f ? FAV_COLOR : brighten(it.c); }
+  libStatus(); libRenderList();
+  $('import-help').hidden = source === 'import' || source === 'deezer';
+  $('import-clear').hidden = source !== 'import';
+  state.dirty = true; updateHint();
 }
-function dzRenderList() {
+function libStatus() {
+  const n = lib.tracks.length, m = lib.tracks.filter(t => t.s).length;
+  const label = lib.source === 'import' ? 'Importiert' : lib.source === 'deezer' ? 'Deezer ' + (dz.profile || '') : lib.source === 'server' ? 'Beispiel: Plottis Sammlung' : '';
+  $('hearts-status').textContent = n ? `${label} · ${n} Lieder, ${m} auf der Karte` : 'Noch keine Lieder';
+}
+function libRenderList() {
   const ul = $('hearts-list'); ul.innerHTML = '';
   const q = $('hearts-filter').value.trim().toLowerCase();
   const frag = document.createDocumentFragment();
-  const list = dz.sort === 'artist' ? [...dz.tracks].sort((a, b) => a.a.localeCompare(b.a, 'de') || a.t.localeCompare(b.t, 'de')) : dz.tracks;
+  const list = lib.sort === 'artist' ? [...lib.tracks].sort((a, b) => a.a.localeCompare(b.a, 'de') || a.t.localeCompare(b.t, 'de')) : lib.tracks;
   for (const t of list) {
     if (q && !(t.t.toLowerCase().includes(q) || t.a.toLowerCase().includes(q))) continue;
     const li = document.createElement('li');
     const g = t.s && genres.bySlug.get(t.s);
     li.innerHTML = `<span class="t">${esc(t.t)}</span><span class="a">${esc(t.a)}${g ? ` · <i>${esc(g.n)}</i>` : ''}</span>`;
     if (!g) li.classList.add('nowhere');
-    else li.onclick = () => dzJump(t, g);
+    else li.onclick = () => libJump(t, g);
     frag.appendChild(li);
   }
   ul.appendChild(frag);
 }
-/** Vom Herzen-Eintrag an die Stelle im Ozean springen */
-function dzJump(track, g) {
+/** Vom Listeneintrag an die Stelle im Ozean springen */
+function libJump(track, g) {
   if (state.transition) return;
-  const entry = fav.byName.get(track.a) || [...fav.byName.values()].find(a => a.name === track.a);
+  const entry = [...fav.byName.values()].find(a => a.name === track.a);
   const after = () => { if (entry && entry.item) { select(entry.item, false); } else select(g, false); };
   const [vcx, vcy] = viewCenter('map');
   const target = clampCam(camAt(g.cx, g.cy, K_JUMP, vcx, vcy), 'map');
@@ -963,7 +952,93 @@ function dzTogglePanel(open) {
   $('hearts').classList.toggle('show', dz.open); $('hearts-btn').classList.toggle('on', dz.open); document.body.classList.toggle('hearts-open', dz.open);
   state.dirty = true;
 }
-/** Herz-Knopf auf der Karte: Beispielsong des gewählten Genres/Artists bei Deezer suchen und herzen */
+
+// ---- Import: CSV aus TuneMyMusic (Deezer/Spotify → Datei), Exportify u. ä. ----
+function parseCSV(text) {
+  const rows = []; let row = [], field = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) { if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; } else field += c; }
+    else if (c === '"') inQ = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(field); rows.push(row); row = []; field = ''; }
+    else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+function tracksFromCSV(text) {
+  const rows = parseCSV(text.replace(/^﻿/, ''));
+  if (rows.length < 2) throw new Error('Datei ist leer');
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const find = (...names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+  const findIncl = (...parts) => head.findIndex(h => parts.some(p => h.includes(p)));
+  const iT = find('track name', 'title', 'track', 'song', 'track title', 'name'), iA = find('artist name', 'artist', 'artist name(s)', 'artists', 'artist names');
+  if (iT < 0 || iA < 0) throw new Error('Spalten für Titel und Artist nicht gefunden (Kopfzeile: ' + rows[0].join(', ').slice(0, 80) + ')');
+  const iAl = findIncl('album'), iDz = findIncl('deezer'), iSp = findIncl('spotify'), iUri = findIncl('uri'), iIsrc = findIncl('isrc');
+  const out = [];
+  for (const r of rows.slice(1)) {
+    const t = (r[iT] || '').trim(), a = (r[iA] || '').trim(); if (!t || !a) continue;
+    let sp = '';
+    for (const i of [iSp, iUri]) { if (i >= 0 && r[i]) { const m = r[i].match(/([A-Za-z0-9]{22})/); if (m && (r[i].includes('spotify') || i === iSp)) { sp = m[1]; break; } } }
+    const dzv = iDz >= 0 ? (r[iDz] || '').replace(/\D/g, '') : '';
+    out.push({ t, a, al: iAl >= 0 ? (r[iAl] || '').trim() : '', dz: dzv, sp, isrc: iIsrc >= 0 ? (r[iIsrc] || '').trim() : '' });
+  }
+  if (!out.length) throw new Error('Keine Lieder in der Datei gefunden');
+  return out;
+}
+async function locateTracks(tracks) {
+  const names = [...new Set(tracks.map(t => t.a))];
+  const loc = {};
+  for (let i = 0; i < names.length; i += 500) {
+    const r = await fetch('/api/locate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names: names.slice(i, i + 500) }) }).then(r => r.json());
+    Object.assign(loc, r);
+  }
+  for (const t of tracks) { const l = loc[t.a]; t.s = l ? l[0] : null; t.m = l ? l[2] : ''; }
+  return tracks;
+}
+async function importFile(file) {
+  const st = $('hearts-status');
+  try {
+    st.textContent = 'lese ' + file.name + ' …';
+    const tracks = tracksFromCSV(await file.text());
+    st.textContent = `${tracks.length} Lieder gelesen, verorte Artists …`;
+    await locateTracks(tracks);
+    localStorage.setItem('library', JSON.stringify({ v: 1, tracks, at: Date.now(), name: file.name }));
+    libApply(tracks, 'import');
+  } catch (e) { st.textContent = 'Import fehlgeschlagen: ' + e.message; }
+  $('import-file').value = '';
+}
+$('import-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) importFile(f); });
+$('import-clear').onclick = () => { localStorage.removeItem('library'); libApply([], 'none'); loadFavorites(); };
+
+// ---- Deezer-Modus (optional, per ?deezer=<key>): Live-Herzen und Herz-Knopf ----
+function dzFetch(path, opts = {}) {
+  return fetch(path, { ...opts, headers: { 'X-Deezer-Key': dz.key, ...(opts.headers || {}) } }).then(r => r.json());
+}
+function dzCaptureKey() {   // früh beim Start, bevor updateHash() die URL umschreibt
+  const m = location.search.match(/[?&]deezer=([^&]+)/);
+  if (m) { localStorage.setItem('deezerKey', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.hash); }
+}
+async function dzInit() {
+  dz.key = localStorage.getItem('deezerKey') || '';
+  if (!dz.key) return;
+  const me = await dzFetch('/api/deezer/me').catch(() => null);
+  if (!me || me.error === 'deezer mode off' || me.error === 'bad key') { console.warn('Deezer-Modus nicht aktiv', me); return; }
+  dz.loggedIn = !!me.logged_in; dz.canWrite = me.can_write !== false; dz.profile = me.profile || me.name || '';
+  if (!dz.loggedIn) $('hearts-status').textContent = me.error ? String(me.error) : 'Deezer: nicht verbunden';
+  $('hearts-login').hidden = dz.loggedIn || /arl/i.test(me.error || '');
+  if (dz.loggedIn) { dzLoadLoved(); dzTogglePanel(true); }
+  if (state.selected) { updateHeartButton(); updateOpenLink(); }
+}
+async function dzLoadLoved(refresh = false) {
+  $('hearts-status').textContent = 'lade Herzen von Deezer …';
+  const r = await dzFetch('/api/deezer/loved' + (refresh ? '?refresh=1' : '')).catch(e => ({ error: String(e) }));
+  if (r.error) { $('hearts-status').textContent = 'Fehler: ' + JSON.stringify(r.error).slice(0, 80); return; }
+  libApply(r.tracks.map(t => ({ t: t.t, a: t.a, al: t.al, dz: String(t.id), s: t.s, m: t.m || '', ts: t.ts })), 'deezer');
+  if (!dz.canWrite) $('hearts-status').textContent += ' · Herzen setzen: Cookie vom Profil ' + dz.profile + ' nötig';
+}
+/** Herz-Knopf: Beispielsong des gewählten Genres/Artists bei Deezer suchen und herzen */
 function parseExample(e) { const m = (e || '').match(/^(.*?)\s+"(.*)"\s*$/); return m ? { a: m[1], t: m[2] } : null; }
 function updateHeartButton() {
   const b = $('card-heart');
@@ -976,12 +1051,7 @@ async function dzLoveCurrent() {
   const item = state.selected && state.selected.item, ex = item && parseExample(item.e);
   if (!ex) return;
   const b = $('card-heart'); b.classList.add('busy');
-  const tries = [`artist:"${ex.a}" track:"${ex.t.replace(/\s*[-(].*$/, '')}"`, `${ex.a} ${ex.t}`];
-  let hit = null;
-  for (const q of tries) {
-    const r = await dzFetch('/api/deezer/search?q=' + encodeURIComponent(q)).catch(() => null);
-    if (r && r.results && r.results.length) { hit = r.results[0]; break; }
-  }
+  const hit = await findDeezerTrack(ex.a, ex.t);
   if (!hit) { b.classList.remove('busy'); b.classList.add('err'); b.textContent = '?'; b.title = 'Bei Deezer nicht gefunden'; return; }
   const res = await dzFetch('/api/deezer/love?track_id=' + hit.id, { method: 'POST' }).catch(() => null);
   b.classList.remove('busy');
@@ -989,15 +1059,17 @@ async function dzLoveCurrent() {
     b.classList.add('done'); b.title = `Gespeichert: ${hit.a} – ${hit.t}`;
     $('card-example').textContent = (res.already ? '♥ schon in deinen Herzen: ' : '♥ gespeichert: ') + `${hit.a} – ${hit.t}`;
     $('card-open').href = 'https://www.deezer.com/track/' + hit.id; $('card-open').hidden = false;
-    if (res.already) return;
-    dz.tracks.unshift({ id: hit.id, t: hit.t, a: hit.a, s: null }); dzRenderList();
-    dzFetch('/api/locate?names=' + encodeURIComponent(hit.a)).then(loc => { const l = loc[hit.a]; if (l) { dz.tracks[0].s = l[0]; dz.byName = new Map(); for (const t of dz.tracks) { if (!dz.byName.has(t.a)) dz.byName.set(t.a, []); dz.byName.get(t.a).push(t); } dzMergeIntoFavorites(); dzRenderList(); } }).catch(() => {});
+    if (res.already || lib.source !== 'deezer') return;
+    const t = { t: hit.t, a: hit.a, al: hit.al, dz: String(hit.id), s: null, m: '' };
+    const loc = await fetch('/api/locate?names=' + encodeURIComponent(hit.a)).then(r => r.json()).catch(() => ({}));
+    if (loc[hit.a]) { t.s = loc[hit.a][0]; t.m = loc[hit.a][2]; }
+    libApply([t, ...lib.tracks], 'deezer');
   } else { b.classList.add('err'); b.textContent = '!'; b.title = 'Speichern fehlgeschlagen: ' + JSON.stringify(res); }
 }
 $('hearts-btn').onclick = () => dzTogglePanel();
 $('hearts-login').onclick = () => { location.href = '/deezer/login?key=' + encodeURIComponent(dz.key); };
-$('hearts-filter').addEventListener('input', dzRenderList);
-$('hearts-sort').onclick = () => { dz.sort = dz.sort === 'new' ? 'artist' : 'new'; $('hearts-sort').textContent = dz.sort === 'new' ? 'neueste' : 'A–Z'; dzRenderList(); };
+$('hearts-filter').addEventListener('input', libRenderList);
+$('hearts-sort').onclick = () => { lib.sort = lib.sort === 'new' ? 'artist' : 'new'; $('hearts-sort').textContent = lib.sort === 'new' ? 'neueste' : 'A–Z'; libRenderList(); };
 $('card-heart').onclick = dzLoveCurrent;
 
 // ---- Hauptschleife ----

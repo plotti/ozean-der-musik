@@ -51,6 +51,16 @@ in den Kacheln der Oberfläche als rosa Schimmer, und im Künstler-Universum leu
 Tipp auf einen rosa Punkt zeigt den Artist mit seinen Liedern und spielt sie nacheinander an (30-s-Previews
 über die Deezer-API, vom Server per Redirect durchgereicht).
 
+## Eigene Lieblingslieder importieren (für alle)
+
+Im Panel „Lieblingslieder" (Herz oben rechts) lässt sich eine CSV hochladen, wie sie
+[TuneMyMusic](https://www.tunemymusic.com/de/transfer/deezer-to-file) aus Deezer oder Spotify exportiert
+(auch Exportify-Dateien gehen). Die Datei bleibt im Browser (localStorage); an den Server gehen nur die
+Artist-Namen zur Verortung (`POST /api/locate`, braucht `data/artist_index.sqlite` aus `build_index.py`).
+Die Lieder erscheinen als rosa Punkte, die eigenen Artists leuchten im Künstler-Universum rosa, und auf der
+Karte gibt es Knöpfe „Spotify ↗" und „Deezer ↗", die den Titel beim Dienst öffnen. Ohne Import zeigt die Seite
+die Beispielsammlung aus `data/favorites.json`.
+
 ## Deezer-Modus (optional, Feature-Flag)
 
 Ein Panel mit den eigenen Deezer-Herzen, Tipp auf ein Lied springt zur Stelle im Ozean, und ein Herz-Knopf
@@ -62,7 +72,6 @@ Zwei Wege zur Anmeldung. Deezer nimmt derzeit keine neuen Entwickler-Apps an, de
 Im Browser bei deezer.com einloggen, in den Entwicklertools unter Application → Cookies → www.deezer.com den
 Wert des Cookies `arl` kopieren. Nie weitergeben, er ist ein Vollzugriff auf das Konto. Dann:
 
-    python3 build_index.py                      # einmalig: Index aller Künstlernamen (braucht den vollen Cache)
     DEEZER_ARL=… DEEZER_KEY=meinschluessel python3 server.py
 
 Oder den Cookie-Wert in die Datei `data/deezer_arl.txt` schreiben (nur der Wert, eine Zeile). Dann reicht

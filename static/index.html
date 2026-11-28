@@ -15,7 +15,7 @@
 <header id="topbar">
   <button id="back" aria-label="Zurück">←</button>
   <nav id="crumbs"></nav>
-  <button id="hearts-btn" aria-label="Deezer-Herzen" hidden>♥</button>
+  <button id="hearts-btn" aria-label="Lieblingslieder">♥</button>
   <button id="search-btn" aria-label="Suchen">⌕</button>
 </header>
 <div id="searchbox">
@@ -23,11 +23,19 @@
   <ul id="results"></ul>
 </div>
 
-<aside id="hearts" hidden>
+<aside id="hearts">
   <div class="head">
-    <strong>Deine Herzen</strong>
+    <strong>Lieblingslieder</strong>
     <span id="hearts-status" class="muted"></span>
-    <button id="hearts-login" hidden>Mit Deezer verbinden</button>
+    <div class="actions">
+      <label id="import-btn" class="btn" for="import-file">Importieren</label>
+      <input id="import-file" type="file" accept=".csv,text/csv" hidden>
+      <button id="import-clear" class="btn ghost" hidden>Entfernen</button>
+      <button id="hearts-login" class="btn" hidden>Mit Deezer verbinden</button>
+    </div>
+    <p id="import-help" class="muted">Exportiere deine Lieblingslieder aus Deezer oder Spotify als Datei bei
+      <a href="https://www.tunemymusic.com/de/transfer/deezer-to-file" target="_blank" rel="noopener">TuneMyMusic</a>
+      und lade die CSV hier hoch. Die Datei bleibt in deinem Browser.</p>
   </div>
   <div class="row">
     <input id="hearts-filter" type="search" placeholder="Filtern …" autocomplete="off">
@@ -55,7 +63,8 @@
     <div id="card-name"></div>
     <div id="card-example"></div>
   </div>
-  <a id="card-open" target="_blank" rel="noopener" title="In Deezer abspielen" hidden>Deezer ↗</a>
+  <a id="card-spotify" target="_blank" rel="noopener" title="In Spotify öffnen" hidden>Spotify ↗</a>
+  <a id="card-open" target="_blank" rel="noopener" title="In Deezer öffnen" hidden>Deezer ↗</a>
   <button id="card-heart" aria-label="Zu Deezer-Herzen hinzufügen" hidden>♥</button>
   <button id="card-dive">Abtauchen</button>
   <button id="card-close" aria-label="Schliessen">×</button>
