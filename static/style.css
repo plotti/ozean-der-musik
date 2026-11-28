@@ -114,6 +114,7 @@ body.hearts-open #orient { left: 340px; }
 #zoom button { width: var(--tap); height: var(--tap); border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: rgba(4,18,38,0.85); font-size: 28px; line-height: 1; backdrop-filter: blur(8px); transition: transform .12s, background .15s; }
 #zoom button:active { transform: scale(0.92); background: rgba(255,255,255,0.2); }
 body.chips-open #zoom { display: none; }
+body.chips-open #search-btn, body.chips-open #searchbox { display: none; }
 @media (max-width: 700px) { #zoom { right: 166px; } }
 
 /* Hinweiszeile */
