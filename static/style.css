@@ -85,9 +85,9 @@ button { font: inherit; color: var(--fg); cursor: pointer; user-select: none; -w
 #card-heart[hidden] { display: none; }
 
 /* Achsen-Hinweis in der Übersicht */
-#axis { position: fixed; left: 14px; top: 80px; bottom: 60px; width: 0; pointer-events: none; color: var(--muted); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; opacity: 0; transition: opacity .4s; }
+#axis { position: fixed; right: 14px; top: 80px; bottom: 60px; width: 0; pointer-events: none; color: var(--muted); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; opacity: 0; transition: opacity .4s; }
 #axis.show { opacity: 1; }
-#axis span { position: absolute; left: 0; white-space: nowrap; writing-mode: vertical-rl; transform: rotate(180deg); }
+#axis span { position: absolute; right: 0; white-space: nowrap; writing-mode: vertical-rl; }
 #axis .top { top: 0; }
 #axis .bottom { bottom: 0; }
 
@@ -99,7 +99,6 @@ button { font: inherit; color: var(--fg); cursor: pointer; user-select: none; -w
 #orient .r::after { content: " →"; opacity: .6; }
 #orient .c { text-align: center; }
 body.hearts-open #orient { left: 340px; }
-body.hearts-open #axis { left: 354px; }
 body.chips-open #axis { bottom: 112px; }
 
 /* Hinweiszeile */
