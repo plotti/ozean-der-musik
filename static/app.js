@@ -100,7 +100,12 @@ function buildBands() {
   const bh = MAP.h / N_BANDS;
   bands = Array.from({ length: N_BANDS }, (_, i) => ({ i, y0: i * bh, y1: (i + 1) * bh, items: [], top: [] }));
   for (const it of MAP.items) bands[clamp(Math.floor(it.cy / bh), 0, N_BANDS - 1)].items.push(it);
-  for (const b of bands) b.top = [...b.items].sort((p, q) => q.z - p.z).slice(0, 4);
+  for (const b of bands) {
+    b.top = [...b.items].sort((p, q) => q.z - p.z).slice(0, 4);
+    // Beschriftung: das prägendste Genre im linken, mittleren und rechten Drittel (die Karte ist horizontal
+    // nach Klangcharakter sortiert, ein Band enthält also immer mehrere Welten)
+    b.thirds = [0, 1, 2].map(i => b.items.filter(it => Math.floor(it.cx / (MAP.w / 3)) === i).sort((p, q) => q.z - p.z)[0]).filter(Boolean);
+  }
 }
 function layoutGrid() {
   const area = { x: 54, y: TOPBAR + 8, w: W - 70, h: H - TOPBAR - 56 };
@@ -128,7 +133,7 @@ function bandFitCam(i) {
   return camAt(MAP.w / 2, (b.y0 + b.y1) / 2, k, vr.x + vr.w / 2, vr.y + vr.h / 2);
 }
 function bandOfCam(cam) { return clamp(Math.floor(cam.y / (MAP.h / N_BANDS)), 0, N_BANDS - 1); }
-function bandLabel(i) { return bands[i].top.slice(0, 2).map(g => g.n).join(' · '); }
+function bandLabel(i) { return bands[i].thirds.map(g => g.n).join(' · '); }
 
 // ---- Rendering ----
 function resize() {
@@ -248,14 +253,18 @@ function drawGrid(alpha = 1, skipTile = -1) {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = 'rgba(7,8,15,0.8)'; ctx.fillRect(t.x, t.y + t.h - 40, t.w, 40);
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    let x = t.x + 14;
-    for (let j = 0; j < Math.min(3, b.top.length); j++) {
-      const g = b.top[j];
-      ctx.font = `${j === 0 ? 600 : 400} ${j === 0 ? 18 : 15}px ${fontFamily()}`;
-      ctx.fillStyle = g.col; ctx.globalAlpha = alpha * (j === 0 ? 1 : 0.7);
+    let x = t.x + 12;
+    ctx.font = `600 15px ${fontFamily()}`;
+    const names = b.thirds, maxW = t.w - 24;
+    let fs = 15;
+    while (fs > 10 && names.reduce((w, g) => w + ctx.measureText(g.n).width, 0) + (names.length - 1) * 14 > maxW) { fs -= 1; ctx.font = `600 ${fs}px ${fontFamily()}`; }
+    for (let j = 0; j < names.length; j++) {
+      const g = names[j];
+      ctx.fillStyle = g.col; ctx.globalAlpha = alpha;
       const tw = ctx.measureText(g.n).width;
-      if (x + tw > t.x + t.w - 12) break;
-      ctx.fillText(g.n, x, t.y + t.h - 20); x += tw + 12;
+      if (x + tw > t.x + t.w - 10) break;
+      ctx.fillText(g.n, x, t.y + t.h - 20); x += tw;
+      if (j < names.length - 1) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillText('·', x + 4, t.y + t.h - 20); x += 14; }
     }
     ctx.restore();
   }
