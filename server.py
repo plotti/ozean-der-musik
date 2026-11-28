@@ -230,6 +230,11 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=STATIC, **kw)
 
+    def end_headers(self):
+        if not self.path.startswith("/api/") and not self.path.startswith("/deezer/"):
+            self.send_header("Cache-Control", "no-cache")          # App-Dateien immer frisch holen
+        super().end_headers()
+
     def log_message(self, fmt, *args):
         if "/api/" in (args[0] if args else ""):
             sys.stderr.write("%s\n" % (fmt % args))
