@@ -348,22 +348,27 @@ function transSurface(mapCam, done) {
   });
 }
 function transHop(genre, loader, done) {
-  const sceneA = state.scene, camA0 = state.cam, camA1 = { ...camA0, k: camA0.k * 3 };
-  let scene = null, camB1 = null, camB0 = null;
+  // Nachbar-Sprung auf gleicher Tiefe: seitliches Verwischen in Richtung des Ziels, keine Blasen
+  const sceneA = state.scene, camA0 = state.cam, g0 = sceneA.genre;
+  let dx = genre.cx - g0.cx, dy = genre.cy - g0.cy; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+  const D = Math.max(viewRect('artists').w, viewRect('artists').h) * 0.9;        // Strecke in Bildschirmpixeln
+  let scene = null, camB1 = null;
   const wait = { ready: false };
-  loader.then(data => {
-    scene = makeArtistScene(genre, data);
-    camB1 = artistsFitCam(scene);
-    camB0 = { ...camB1, k: camB1.k * 0.3 }; wait.ready = true;
-  });
-  makeWarp(genre.col);
+  loader.then(data => { scene = makeArtistScene(genre, data); camB1 = artistsFitCam(scene); wait.ready = true; });
   startTransition({
-    dur: 1200, waitFor: wait,
-    draw(t, tw) {
-      const aA = 1 - smooth(0.1, 0.5, t);
-      if (aA > 0) { const cam = lerpCam(camA0, camA1, easeInOut(t)); drawSceneBackdrop(sceneA, cam, aA); drawItems(sceneA.items, cam, aA); }
-      drawWarp(tw * 1.3, W / 2, H / 2, Math.sin(Math.PI * t) * 0.8);
-      if (scene && t > 0.5) { const aB = smooth(0.5, 0.85, t), cam = lerpCam(camB0, camB1, easeOut(smooth(0.5, 1, t))); drawSceneBackdrop(scene, cam, aB); drawItems(scene.items, cam, aB); }
+    dur: 950, waitFor: wait,
+    draw(t) {
+      const e = easeInOut(t), blur = Math.sin(Math.PI * t) * 10;
+      ctx.save(); ctx.filter = `blur(${blur.toFixed(1)}px)`;
+      const aA = 1 - smooth(0.3, 0.65, t);
+      if (aA > 0) { const cam = { ...camA0, x: camA0.x + dx * e * D / camA0.k, y: camA0.y + dy * e * D / camA0.k }; drawSceneBackdrop(sceneA, cam, aA); drawItems(sceneA.items, cam, aA); }
+      const aB = smooth(0.35, 0.7, t);
+      if (scene && aB > 0) { const cam = { ...camB1, x: camB1.x - dx * (1 - e) * D / camB1.k, y: camB1.y - dy * (1 - e) * D / camB1.k }; drawSceneBackdrop(scene, cam, aB); drawItems(scene.items, cam, aB); }
+      ctx.restore();
+      if (!scene && t >= 0.5) {
+        ctx.save(); ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.font = `16px ${fontFamily()}`; ctx.textAlign = 'center';
+        ctx.fillText('lade ' + genre.n + ' …', W / 2, H / 2 + 40); ctx.restore();
+      }
     },
     done() { state.mode = 'artists'; state.scene = scene; state.cam = camB1; afterModeChange(); done && done(); },
   });
