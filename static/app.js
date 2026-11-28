@@ -996,7 +996,8 @@ async function dzLoveCurrent() {
   b.classList.remove('busy');
   if (res && res.ok) {
     b.classList.add('done'); b.title = `Gespeichert: ${hit.a} – ${hit.t}`;
-    $('card-example').textContent = `♥ gespeichert: ${hit.a} – ${hit.t}`;
+    $('card-example').textContent = (res.already ? '♥ schon in deinen Herzen: ' : '♥ gespeichert: ') + `${hit.a} – ${hit.t}`;
+    if (res.already) return;
     dz.tracks.unshift({ id: hit.id, t: hit.t, a: hit.a, s: null }); dzRenderList();
     dzFetch('/api/locate?names=' + encodeURIComponent(hit.a)).then(loc => { const l = loc[hit.a]; if (l) { dz.tracks[0].s = l[0]; dz.byName = new Map(); for (const t of dz.tracks) { if (!dz.byName.has(t.a)) dz.byName.set(t.a, []); dz.byName.get(t.a).push(t); } dzMergeIntoFavorites(); dzRenderList(); } }).catch(() => {});
   } else { b.textContent = '!'; b.title = 'Speichern fehlgeschlagen: ' + JSON.stringify(res); }

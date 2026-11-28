@@ -35,7 +35,7 @@ DEEZER_TOKEN_FILE = os.path.join(DATA, "deezer_token.json")
 DEEZER_ARL_FILE = os.path.join(DATA, "deezer_arl.txt")       # Alternative zur Umgebungsvariable: Cookie-Wert in dieser Datei
 DEEZER_ARL = os.environ.get("DEEZER_ARL", "").strip()
 if not DEEZER_ARL and os.path.exists(DEEZER_ARL_FILE):
-    DEEZER_ARL = open(DEEZER_ARL_FILE).read().strip()
+    DEEZER_ARL = "".join(open(DEEZER_ARL_FILE).read().split())     # Zeilenumbrüche/Leerzeichen aus dem Einfügen entfernen
 _gw = {"token": "", "sid": "", "user": None, "t": 0}
 ARTIST_INDEX_JSON = os.path.join(DATA, "artist_index.json")
 _artist_index = None
@@ -270,15 +270,24 @@ class Handler(SimpleHTTPRequestHandler):
                     u = gw_login()
                     if not u.get("USER_ID"):
                         return self.send_json(401, b'{"error":"arl-Cookie ungueltig"}', cache=False)
-                    res = gw_call("deezer.pageProfile", {"USER_ID": u["USER_ID"], "tab": "loved", "nb": 10000})
-                    items = (res.get("TAB", {}).get("loved", {}) or {}).get("data", [])
+                    # Die Herzen sind intern die Playlist LOVEDTRACKS_ID; seitenweise holen (älteste zuerst)
+                    pid = u.get("LOVEDTRACKS_ID")
+                    items, start = [], 0
+                    while True:
+                        res = gw_call("playlist.getSongs", {"PLAYLIST_ID": str(pid), "nb": 500, "start": start})
+                        chunk = res.get("data", [])
+                        items.extend(chunk)
+                        start += len(chunk)
+                        if not chunk or start >= int(res.get("total", 0)):
+                            break
+                    items.reverse()      # neueste zuerst
                 except Exception as e:  # noqa: BLE001
                     return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
                 tracks = []
                 for t in items:
                     title = t.get("SNG_TITLE", "") + ((" " + t["VERSION"]) if t.get("VERSION") else "")
                     tracks.append({"id": int(t.get("SNG_ID", 0)), "t": title.strip(), "a": t.get("ART_NAME", ""), "al": t.get("ALB_TITLE", ""),
-                                   "ts": t.get("DATE_FAVORITE", "")})
+                                   "ts": t.get("DATE_ADD", t.get("DATE_FAVORITE", ""))})
                 for t in tracks:
                     loc = locate_artist(t["a"])
                     t["s"] = loc[0] if loc else None
@@ -291,6 +300,8 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 res = gw_call("favorite_song.add", {"SNG_ID": tid})
             except Exception as e:  # noqa: BLE001
+                if "ERROR_DATA_EXISTS" in str(e):
+                    return self.send_json(200, b'{"ok": true, "already": true}', cache=False)
                 return self.send_json(502, json.dumps({"error": str(e)}).encode(), cache=False)
             _loved_cache["data"] = None
             return self.send_json(200, json.dumps({"ok": res is True or res == "true" or res == 1, "raw": res}).encode(), cache=False)
