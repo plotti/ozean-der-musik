@@ -13,6 +13,8 @@ dieser Karte eigentlich meine eigene Musik liegt. Herausgekommen ist
 [GitHub](https://github.com/plotti/ozean-der-musik). Die Geschichte hat eine Bedienungs-Hälfte und eine
 Daten-Hälfte, und lustigerweise war in beiden der erste Ansatz falsch.
 
+*Ein 40-Sekunden-Video der Navigation liegt im veröffentlichten Post auf datapeople.ch.*
+
 ## Wo liegt das Problem mit der Originalkarte?
 
 Die Karte ist 1610 Pixel breit und 22'683 Pixel hoch, ein Seitenverhältnis von eins zu vierzehn. Am Desktop
