@@ -280,7 +280,72 @@ class Handler(SimpleHTTPRequestHandler):
             return self.deezer_routes(path)
         if path == "/":
             self.path = "/index.html"
+        if path == "/blog":
+            return self.blog()
         return super().do_GET()
+
+    def blog(self):
+        """Blogpost-Entwurf lokal als HTML lesen (blog/ozean-der-musik.md, minimaler Markdown-Renderer)."""
+        import html as H
+        md_path = os.path.join(ROOT, "blog", "ozean-der-musik.md")
+        if not os.path.exists(md_path):
+            return self.send_json(404, b'{"error":"kein Blogpost"}', cache=False)
+        import re as R
+        def inline(t):
+            t = H.escape(t)
+            t = R.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+            t = R.sub(r"`(.+?)`", r"<code>\1</code>", t)
+            t = R.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', t)
+            return t
+        out, para, in_list, in_table = [], [], None, False
+        def flush():
+            nonlocal para
+            if para:
+                out.append("<p>%s</p>" % inline(" ".join(para))); para = []
+        for line in open(md_path, encoding="utf-8").read().split("\n"):
+            st = line.strip()
+            if st.startswith("|"):
+                flush()
+                cells = [c.strip() for c in st.strip("|").split("|")]
+                if all(R.fullmatch(r"-+", c) for c in cells if c):
+                    continue
+                if not in_table:
+                    out.append("<table>"); in_table = True
+                out.append("<tr>%s</tr>" % "".join("<td>%s</td>" % inline(c) for c in cells))
+                continue
+            if in_table:
+                out.append("</table>"); in_table = False
+            m = R.match(r"^(\d+)\. (.*)", st)
+            if m or st.startswith("- "):
+                flush()
+                tag = "ol" if m else "ul"
+                if in_list != tag:
+                    if in_list: out.append("</%s>" % in_list)
+                    out.append("<%s>" % tag); in_list = tag
+                out.append("<li>%s</li>" % inline(m.group(2) if m else st[2:]))
+                continue
+            if in_list and st and not st.startswith(("#", "-")) and not m and line.startswith("   "):
+                out[-1] = out[-1][:-5] + " " + inline(st) + "</li>"; continue
+            if in_list:
+                out.append("</%s>" % in_list); in_list = None
+            if st.startswith("# "):
+                flush(); out.append("<h1>%s</h1>" % inline(st[2:]))
+            elif st.startswith("## "):
+                flush(); out.append("<h2>%s</h2>" % inline(st[3:]))
+            elif not st:
+                flush()
+            else:
+                para.append(st)
+        flush()
+        if in_list: out.append("</%s>" % in_list)
+        if in_table: out.append("</table>")
+        body = "\n".join(out)
+        page = ("<!doctype html><html lang='de'><head><meta charset='utf-8'><title>Blogpost-Entwurf</title>"
+                "<style>body{max-width:720px;margin:40px auto;padding:0 20px;font:17px/1.6 Georgia,serif;color:#222}"
+                "h1{font-size:30px;line-height:1.2}h2{margin-top:40px}table{border-collapse:collapse}td{border:1px solid #ccc;padding:4px 12px}"
+                "code{background:#f3f3f3;padding:1px 5px}a{color:#0a6}</style></head><body>" + body + "</body></html>").encode("utf-8")
+        self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(page))); self.end_headers()
+        self.wfile.write(page)
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]

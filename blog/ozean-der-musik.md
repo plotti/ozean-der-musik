@@ -71,8 +71,7 @@ Das heisst, der einzige Weg ist, alle 6291 Unterseiten zu holen und daraus einen
 Platte, null Fehler. Der Index hat am Ende 447'729 verschiedene Artist-Namen. Das zeigt, wie tief diese Karte
 eigentlich geht.
 
-Dann das Matching, und da liegen die Schlüssel wie immer unter der Laterne: Der einfache Teil ist Namen
-normalisieren. Der unangenehme Teil sind die Fälle, die man erst in der Liste der Nichttreffer sieht. „Run DMC"
+Dann das Matching. Der einfache Teil ist Namen normalisieren. Der unangenehme Teil sind die Fälle, die man erst in der Liste der Nichttreffer sieht. „Run DMC"
 heisst bei Every Noise „Run–D.M.C.", „Fat Boy Slim" ist „Fatboy Slim", bei „Andrea Bocelli and Sarah Brightman"
 muss der zweite Name weg. Ein zweiter Index mit zusammengezogenen Schlüsseln („rundmc") und ein Split bei
 „feat.", „&" und „and" brachten gut fünfzig Artists zusätzlich.
