@@ -84,8 +84,12 @@ Punkte am Ende ein Bild ergeben oder Rauschen.
 Mein erster Ansatz war „das spezifischste Genre", also das, das auf der Hauptkarte am kleinsten gezeichnet ist.
 Je kleiner, desto genauer, dachte ich. Reinhard Mey landete damit bei „ostrock", und das ist, ehrlich gesagt, ein
 ziemlich guter Ort für ihn: ein kleines, präzises Genre, in dem er vorne steht. Das Problem waren die anderen.
-Spezifisch heisst auf dieser Karte oft nur: ein Nischen-Genre mit zweihundert Künstlern, in dem der Artist an
-Position 150 irgendwo mitläuft. Richard Cheese landete so in einer Ecke, in die ihn niemand einsortieren würde.
+Spezifisch heisst auf dieser Karte oft nur: ein Nischen-Genre mit zweihundert Künstlern, in dem der Name an
+Position 150 irgendwo mitläuft. Queen landete so bei „mecha", einem Anime-Genre, auf Rang 178. The Prodigy bei
+„contemporary gospel" auf Rang 174. Das ist natürlich jeweils ein anderer Artist, der zufällig gleich heisst, und
+genau das passiert, wenn man das kleinste Genre nimmt: Das kleinste Genre, in dem ein Name auftaucht, ist
+meistens das mit der Namensgleichheit. Bei 72 meiner 1031 Artists liegen die beiden Regeln auseinander, und in
+dieser Liste stehen vor allem kurze Namen: Train, Bush, Yes, Love, The Game.
 
 Der zweite Ansatz nimmt das Genre, in dem der Artist am weitesten vorne steht, also dort, wo er am wichtigsten
 ist, und erst bei Gleichstand das spezifischere. Damit landet Seeed bei „german reggae" auf Platz 1 statt bei
@@ -95,8 +99,8 @@ Platz 3. Das ist, ehrlich gesagt, ziemlich schlecht. Mey ist kein Kabarettist, u
 Punkt gewesen.
 
 Das heisst, beide Regeln haben Fälle, in denen sie danebenliegen, und ich habe mich für die entschieden, die bei
-der Mehrheit meiner Stichprobe besser aussah. Eine dritte Regel, die Mey und Richard Cheese gleichzeitig richtig
-setzt, habe ich nicht gefunden. Vermutlich gibt es sie nicht, weil die Rangfolge innerhalb eines Genres bei Every
+der Mehrheit meiner Stichprobe besser aussah. Eine dritte Regel, die Mey und Queen gleichzeitig richtig setzt, habe
+ich nicht gefunden. Vermutlich gibt es sie nicht, weil die Rangfolge innerhalb eines Genres bei Every
 Noise aus Hörerzahlen kommt und nicht aus Zugehörigkeit. Ein Kabarett-Hörer, der nebenbei Mey hört, zählt dort
 genauso wie einer, der nur Mey hört.
 
