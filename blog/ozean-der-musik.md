@@ -77,10 +77,28 @@ muss der zweite Name weg. Ein zweiter Index mit zusammengezogenen Schlüsseln (�
 „feat.", „&" und „and" brachten gut fünfzig Artists zusätzlich.
 
 Die Frage, die mich am längsten beschäftigt hat, war eine andere: Ein Artist kommt in mehreren Genres vor,
-Bonobo etwa in „jazztronica", „nu jazz", „trip hop" und „instrumental hip hop". An welchem hängt der Punkt? Mein
-erster Ansatz war „das spezifischste Genre". Dann landete Reinhard Mey bei „ostrock". Der zweite Ansatz nimmt das
-Genre, in dem der Artist am weitesten vorne steht, und erst bei Gleichstand das spezifischere. Damit landet Mey
-bei „kabarett", Seeed bei „german reggae", Grossstadtgeflüster bei „elektropunk". Damit kann ich leben.
+Bonobo etwa in „jazztronica", „nu jazz", „trip hop", „instrumental hip hop", „electronica" und „downtempo". Jeder
+dieser Punkte wäre richtig. Aber auf der Karte darf er nur einmal stehen, und die Wahl entscheidet, ob die rosa
+Punkte am Ende ein Bild ergeben oder Rauschen.
+
+Mein erster Ansatz war „das spezifischste Genre", also das, das auf der Hauptkarte am kleinsten gezeichnet ist.
+Je kleiner, desto genauer, dachte ich. Reinhard Mey landete damit bei „ostrock", und das ist, ehrlich gesagt, ein
+ziemlich guter Ort für ihn: ein kleines, präzises Genre, in dem er vorne steht. Das Problem waren die anderen.
+Spezifisch heisst auf dieser Karte oft nur: ein Nischen-Genre mit zweihundert Künstlern, in dem der Artist an
+Position 150 irgendwo mitläuft. Richard Cheese landete so in einer Ecke, in die ihn niemand einsortieren würde.
+
+Der zweite Ansatz nimmt das Genre, in dem der Artist am weitesten vorne steht, also dort, wo er am wichtigsten
+ist, und erst bei Gleichstand das spezifischere. Damit landet Seeed bei „german reggae" auf Platz 1 statt bei
+„german pop" auf Platz 32, Kraftklub bei „german indie" auf Platz 0, Grossstadtgeflüster bei „elektropunk", Jack
+Johnson bei „neo mellow". Das ist alles gut. Und Reinhard Mey landet bei „kabarett", Platz 2, vor „ostrock" auf
+Platz 3. Das ist, ehrlich gesagt, ziemlich schlecht. Mey ist kein Kabarettist, und „ostrock" wäre der bessere
+Punkt gewesen.
+
+Das heisst, beide Regeln haben Fälle, in denen sie danebenliegen, und ich habe mich für die entschieden, die bei
+der Mehrheit meiner Stichprobe besser aussah. Eine dritte Regel, die Mey und Richard Cheese gleichzeitig richtig
+setzt, habe ich nicht gefunden. Vermutlich gibt es sie nicht, weil die Rangfolge innerhalb eines Genres bei Every
+Noise aus Hörerzahlen kommt und nicht aus Zugehörigkeit. Ein Kabarett-Hörer, der nebenbei Mey hört, zählt dort
+genauso wie einer, der nur Mey hört.
 
 | | |
 |---|---|
