@@ -112,19 +112,14 @@ genauso wie einer, der nur Mey hört.
 | Lieder verortet | 1755 |
 | Genres, in denen meine Musik liegt | 608 von 6291 |
 
-## Der Umweg über das falsche Profil
+## Herzen live aus Deezer, nur für mich
 
-Ein Detail, das mich zwei Stunden gekostet hat und das ich erzähle, weil es typisch ist. Ich wollte die Herzen
-live aus Deezer lesen statt aus einer CSV. Deezer nimmt derzeit keine neuen Entwickler-Apps an, also blieb der
-Weg, den auch Tools wie deemix gehen: die interne Schnittstelle der Website, authentifiziert über das
-Sitzungs-Cookie. Inoffiziell, aber es läuft nur auf meinem eigenen Server mit meinem eigenen Konto.
-
-Und lustigerweise kamen 700 Herzen zurück statt 1913, und nur 64 davon standen in meiner CSV. Zwei komplett
-verschiedene Sammlungen. Die Erklärung: Wir haben ein Familienabo, und das Cookie gehörte zum Hauptprofil, meine
-Musik liegt aber im Unterprofil. Ein Familien-Hauptkonto darf die Herzen der Unterprofile lesen, aber nicht
-verändern, und keiner der naheliegenden Aufrufe liess sich auf ein anderes Profil umbiegen. Am Ende war es ein
-einziges Cookie namens `account_id` mit der Profil-ID, das die Sitzung umschaltet. Hätte ich vorher in die
-Cookie-Liste geschaut statt die API durchzuprobieren, wäre es eine Viertelstunde gewesen.
+Für mich selbst wollte ich die Herzen live aus Deezer lesen statt aus einer CSV, und direkt aus der App heraus
+neue setzen können. Deezer nimmt derzeit keine neuen Entwickler-Apps an, also blieb der Weg, den auch Tools wie
+deemix gehen: die interne Schnittstelle der Website, authentifiziert über das eigene Sitzungs-Cookie. Das geht,
+und es ist in der App als optionaler Modus drin. Aber es ist inoffiziell, es läuft nur mit dem eigenen Konto auf
+dem eigenen Server, und für andere kann man es so nicht anbieten. Deshalb ist der öffentliche Weg ein anderer,
+und der kommt jetzt.
 
 ## Für alle: Import im Browser und Verortung über Deezer-Nachbarn
 
