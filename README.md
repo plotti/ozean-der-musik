@@ -107,3 +107,8 @@ und `favorites.py` laufen lassen. Dann:
   geholt, geparst und in `cache/genres/<slug>.json` abgelegt (danach offline verfügbar).
 
 Preview-URLs zeigen auf `p.scdn.co`; sie funktionieren noch, Spotify kann sie aber jederzeit abschalten.
+
+## Lizenz
+
+Der Code steht unter der [MIT-Lizenz](LICENSE). Die Genre-Karte, die Daten und die Genre-Taxonomie stammen von
+[Every Noise at Once](https://everynoise.com) von Glenn McDonald und fallen nicht unter diese Lizenz.
